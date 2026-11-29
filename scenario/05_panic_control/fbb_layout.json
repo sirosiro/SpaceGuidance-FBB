@@ -13,38 +13,54 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 407
+                    "size": 391.82722460851073
                 },
                 {
                     "type": "branch",
                     "data": [
                         {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
-                                    "sg-orbit-viewer",
-                                    "sg-pilot-editor"
-                                ],
-                                "activeView": "sg-orbit-viewer",
-                                "id": "5"
-                            },
-                            "size": 499
+                            "type": "branch",
+                            "data": [
+                                {
+                                    "type": "leaf",
+                                    "data": {
+                                        "views": [
+                                            "sg-orbit-viewer",
+                                            "sg-pilot-editor"
+                                        ],
+                                        "activeView": "sg-orbit-viewer",
+                                        "id": "5"
+                                    },
+                                    "size": 796
+                                },
+                                {
+                                    "type": "leaf",
+                                    "data": {
+                                        "views": [
+                                            "chaosEngine"
+                                        ],
+                                        "activeView": "chaosEngine",
+                                        "id": "1"
+                                    },
+                                    "size": 435.71228484157473
+                                }
+                            ],
+                            "size": 651
                         },
                         {
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "chaosEngine",
                                     "registerTracer",
                                     "uartTerminal_vfpga_uart_1"
                                 ],
-                                "activeView": "chaosEngine",
-                                "id": "7"
+                                "activeView": "registerTracer",
+                                "id": "2"
                             },
-                            "size": 661
+                            "size": 509
                         }
                     ],
-                    "size": 1267
+                    "size": 1231.7122848415747
                 },
                 {
                     "type": "branch",
@@ -58,7 +74,7 @@
                                 "activeView": "sg-telemetry-gauge",
                                 "id": "6"
                             },
-                            "size": 440
+                            "size": 441
                         },
                         {
                             "type": "leaf",
@@ -69,10 +85,10 @@
                                 "activeView": "sg-chaos-fdir",
                                 "id": "8"
                             },
-                            "size": 720
+                            "size": 719
                         }
                     ],
-                    "size": 444
+                    "size": 494.46049054991454
                 }
             ],
             "size": 1160
@@ -114,14 +130,6 @@
             },
             "title": "SG Pilot Code Editor"
         },
-        "chaosEngine": {
-            "id": "chaosEngine",
-            "contentComponent": "chaosEngine",
-            "params": {
-                "_componentName": "chaosEngine"
-            },
-            "title": "Chaos & Fault Injection"
-        },
         "registerTracer": {
             "id": "registerTracer",
             "contentComponent": "registerTracer",
@@ -134,10 +142,18 @@
             "id": "uartTerminal_vfpga_uart_1",
             "contentComponent": "uartTerminal",
             "params": {
-                "deviceName": "serial",
+                "deviceName": "uart0",
                 "_componentName": "uartTerminal"
             },
-            "title": "UART: serial"
+            "title": "UART: uart0"
+        },
+        "chaosEngine": {
+            "id": "chaosEngine",
+            "contentComponent": "chaosEngine",
+            "params": {
+                "_componentName": "chaosEngine"
+            },
+            "title": "Chaos & Fault Injection"
         },
         "sg-telemetry-gauge": {
             "id": "sg-telemetry-gauge",
@@ -156,7 +172,7 @@
             "title": "SG Chaos FDIR & Scorecard"
         }
     },
-    "activeGroup": "7",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",

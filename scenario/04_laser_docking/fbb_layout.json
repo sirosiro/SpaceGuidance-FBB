@@ -22,13 +22,13 @@
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "gpioPanel",
-                                    "sg-orbit-viewer"
+                                    "sg-orbit-viewer",
+                                    "sg-pilot-editor"
                                 ],
                                 "activeView": "sg-orbit-viewer",
                                 "id": "5"
                             },
-                            "size": 608
+                            "size": 654
                         },
                         {
                             "type": "leaf",
@@ -40,56 +40,49 @@
                                 "activeView": "registerTracer",
                                 "id": "7"
                             },
-                            "size": 552
+                            "size": 506
                         }
                     ],
-                    "size": 802
+                    "size": 920.2748190211132
+                },
+                {
+                    "type": "leaf",
+                    "data": {
+                        "views": [
+                            "chaosEngine"
+                        ],
+                        "activeView": "chaosEngine",
+                        "id": "1"
+                    },
+                    "size": 431.8593731606379
                 },
                 {
                     "type": "branch",
                     "data": [
                         {
-                            "type": "branch",
-                            "data": [
-                                {
-                                    "type": "leaf",
-                                    "data": {
-                                        "views": [
-                                            "sg-telemetry-gauge"
-                                        ],
-                                        "activeView": "sg-telemetry-gauge",
-                                        "id": "6"
-                                    },
-                                    "size": 452
-                                },
-                                {
-                                    "type": "leaf",
-                                    "data": {
-                                        "views": [
-                                            "sg-chaos-fdir"
-                                        ],
-                                        "activeView": "sg-chaos-fdir",
-                                        "id": "8"
-                                    },
-                                    "size": 457
-                                }
-                            ],
-                            "size": 449
+                            "type": "leaf",
+                            "data": {
+                                "views": [
+                                    "sg-chaos-fdir"
+                                ],
+                                "activeView": "sg-chaos-fdir",
+                                "id": "8"
+                            },
+                            "size": 464
                         },
                         {
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "chaosEngine",
-                                    "sg-pilot-editor"
+                                    "sg-telemetry-gauge"
                                 ],
-                                "activeView": "chaosEngine",
-                                "id": "1"
+                                "activeView": "sg-telemetry-gauge",
+                                "id": "6"
                             },
-                            "size": 711
+                            "size": 696
                         }
                     ],
-                    "size": 909
+                    "size": 358.86580781824887
                 }
             ],
             "size": 1160
@@ -115,14 +108,6 @@
             },
             "title": "DTS Visualizer & AI"
         },
-        "gpioPanel": {
-            "id": "gpioPanel",
-            "contentComponent": "gpioPanel",
-            "params": {
-                "_componentName": "gpioPanel"
-            },
-            "title": "GPIO / Pin Array"
-        },
         "sg-orbit-viewer": {
             "id": "sg-orbit-viewer",
             "contentComponent": "sg-orbit-viewer",
@@ -130,6 +115,14 @@
                 "_componentName": "sg-orbit-viewer"
             },
             "title": "SG 3D Cyber Orbit Viewer"
+        },
+        "sg-pilot-editor": {
+            "id": "sg-pilot-editor",
+            "contentComponent": "sg-pilot-editor",
+            "params": {
+                "_componentName": "sg-pilot-editor"
+            },
+            "title": "SG Pilot Code Editor"
         },
         "registerTracer": {
             "id": "registerTracer",
@@ -143,26 +136,10 @@
             "id": "uartTerminal_vfpga_uart_1",
             "contentComponent": "uartTerminal",
             "params": {
-                "deviceName": "serial",
+                "deviceName": "uart0",
                 "_componentName": "uartTerminal"
             },
-            "title": "UART: serial"
-        },
-        "sg-telemetry-gauge": {
-            "id": "sg-telemetry-gauge",
-            "contentComponent": "sg-telemetry-gauge",
-            "params": {
-                "_componentName": "sg-telemetry-gauge"
-            },
-            "title": "SG Telemetry & C&W"
-        },
-        "sg-chaos-fdir": {
-            "id": "sg-chaos-fdir",
-            "contentComponent": "sg-chaos-fdir",
-            "params": {
-                "_componentName": "sg-chaos-fdir"
-            },
-            "title": "SG Chaos FDIR & Scorecard"
+            "title": "UART: uart0"
         },
         "chaosEngine": {
             "id": "chaosEngine",
@@ -172,16 +149,24 @@
             },
             "title": "Chaos & Fault Injection"
         },
-        "sg-pilot-editor": {
-            "id": "sg-pilot-editor",
-            "contentComponent": "sg-pilot-editor",
+        "sg-chaos-fdir": {
+            "id": "sg-chaos-fdir",
+            "contentComponent": "sg-chaos-fdir",
             "params": {
-                "_componentName": "sg-pilot-editor"
+                "_componentName": "sg-chaos-fdir"
             },
-            "title": "SG Pilot Code Editor"
+            "title": "SG Chaos FDIR & Scorecard"
+        },
+        "sg-telemetry-gauge": {
+            "id": "sg-telemetry-gauge",
+            "contentComponent": "sg-telemetry-gauge",
+            "params": {
+                "_componentName": "sg-telemetry-gauge"
+            },
+            "title": "SG Telemetry & C&W"
         }
     },
-    "activeGroup": "1",
+    "activeGroup": "5",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
