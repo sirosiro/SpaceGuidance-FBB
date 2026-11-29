@@ -15,6 +15,7 @@ const aiSessionStore = {
   aiTracePreset: 'control', // 'control' | 'energy' | 'fdir' | 'tracer' | 'custom'
   aiTraceSelectedSignals: ['POS_X', 'XT_ERR', 'ANGLE', 'ROLL', 'THRUST_CMD_X', 'THRUST_CMD_Y', 'TORQUE_CMD', 'WHEEL_TORQUE_X', 'WHEEL_TORQUE_CMD'],
   aiPromptDraft: '',
+  latestTelemetry: null,
   // Persistent references & active-session flags for Browser Web AI companion windows
   // (NOTE: gemini.google.com / chatgpt.com use COOP same-origin which turns ref.closed=true after load,
   // so we track sessionStarted explicitly rather than trusting ref.closed!)
@@ -216,6 +217,186 @@ function alignSnippetForInsert(srcCode, start, end, rawSnippet) {
     indentCols: targetIndent.replace(/\t/g, '    ').length,
     lineNum
   };
+}
+
+function normalizeMatchLine(line) {
+  return (line || '').trim().replace(/\s+/g, ' ');
+}
+
+function isSkippableAnchorLine(line) {
+  const t = (line || '').trim();
+  return !t || t === '...' || /^#\s*\.\.\./.test(t) || /^#\s*[-=]{3,}\s*$/.test(t);
+}
+
+function extractLineSignature(line) {
+  const exact = normalizeMatchLine(line);
+  const noComment = (line || '').replace(/\s+#.*$/, '').trim().replace(/\s+/g, ' ');
+  let key = '';
+  const defM = exact.match(/^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
+  const clsM = exact.match(/^class\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+  const hdrM = exact.match(/^#\s*={2,}\s*(.+?)\s*={2,}$/);
+  const varM = exact.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=(?!=)/);
+  if (defM) key = `def:${defM[1]}`;
+  else if (clsM) key = `class:${clsM[1]}`;
+  else if (hdrM) key = `hdr:${hdrM[1].trim()}`;
+  else if (varM) key = `var:${varM[1]}`;
+  return { exact, noComment, key };
+}
+
+function matchLineWeight(srcSig, snipSig) {
+  if (srcSig.exact && srcSig.exact === snipSig.exact) return 4;
+  if (srcSig.noComment && srcSig.noComment === snipSig.noComment && srcSig.noComment.length >= 4) return 3;
+  if (srcSig.key && srcSig.key === snipSig.key) return 2;
+  return 0;
+}
+
+function findTargetRangeForSnippet(srcCode, snippetCode, cursorPos = 0) {
+  if (!srcCode || !snippetCode) return null;
+  const srcLines = srcCode.split('\n');
+  const snipLines = snippetCode.replace(/\r\n/g, '\n').split('\n');
+  if (srcLines.length === 0 || snipLines.length === 0) return null;
+
+  const lineStarts = new Array(srcLines.length);
+  let pos = 0;
+  for (let i = 0; i < srcLines.length; i++) {
+    lineStarts[i] = pos;
+    pos += srcLines[i].length + 1;
+  }
+
+  let cursorLine = 0;
+  for (let i = 0; i < lineStarts.length; i++) {
+    if (lineStarts[i] <= cursorPos) cursorLine = i;
+    else break;
+  }
+
+  const srcSigs = srcLines.map(extractLineSignature);
+  const meaningful = [];
+  let hasEllipsis = false;
+  snipLines.forEach((raw, idx) => {
+    const trimmed = raw.trim();
+    if (trimmed === '...' || /^#\s*\.\.\./.test(trimmed)) hasEllipsis = true;
+    if (!isSkippableAnchorLine(raw)) {
+      meaningful.push({ idx, raw, sig: extractLineSignature(raw) });
+    }
+  });
+  if (meaningful.length === 0) return null;
+
+  const makeRange = (sIdx, eIdx, reason) => ({
+    charStart: lineStarts[sIdx],
+    charEnd: lineStarts[eIdx] + srcLines[eIdx].length,
+    startLine: sIdx + 1,
+    endLine: eIdx + 1,
+    reason
+  });
+
+  // 1. Python def / class block match (when snippet represents a full block, not a truncated excerpt)
+  const firstSig = meaningful[0].sig;
+  if (!hasEllipsis && (firstSig.key.startsWith('def:') || firstSig.key.startsWith('class:'))) {
+    const defCands = [];
+    for (let i = 0; i < srcLines.length; i++) {
+      if (srcSigs[i].key === firstSig.key) defCands.push(i);
+    }
+    if (defCands.length > 0) {
+      defCands.sort((a, b) => Math.abs(a - cursorLine) - Math.abs(b - cursorLine));
+      const startIdx = defCands[0];
+      const baseIndent = (srcLines[startIdx].match(/^[ \t]*/) || [''])[0].length;
+      let endIdx = startIdx;
+      for (let j = startIdx + 1; j < srcLines.length; j++) {
+        const line = srcLines[j];
+        if (!line.trim()) {
+          endIdx = j;
+          continue;
+        }
+        const ind = (line.match(/^[ \t]*/) || [''])[0].length;
+        if (ind <= baseIndent) break;
+        endIdx = j;
+      }
+      while (endIdx > startIdx && !srcLines[endIdx].trim()) endIdx--;
+      const blockLen = endIdx - startIdx + 1;
+      if (meaningful.length >= Math.max(3, Math.floor(blockLen * 0.45)) || blockLen <= 40) {
+        return makeRange(startIdx, endIdx, 'block');
+      }
+    }
+  }
+
+  // 2. Top + Bottom anchor window match for multi-line snippets
+  if (meaningful.length >= 2) {
+    const lastSig = meaningful[meaningful.length - 1].sig;
+    const startCands = [];
+    const endCands = [];
+    for (let i = 0; i < srcLines.length; i++) {
+      if (matchLineWeight(srcSigs[i], firstSig) > 0) startCands.push(i);
+      if (matchLineWeight(srcSigs[i], lastSig) > 0) endCands.push(i);
+    }
+    let bestWindow = null;
+    const maxSpan = Math.max(snipLines.length * 3, snipLines.length + 25);
+    for (const s of startCands) {
+      for (const e of endCands) {
+        if (e < s || (e - s + 1) > maxSpan) continue;
+        let matchedCount = 0;
+        let score = matchLineWeight(srcSigs[s], firstSig) + matchLineWeight(srcSigs[e], lastSig);
+        let scanFrom = s;
+        for (const m of meaningful) {
+          for (let k = scanFrom; k <= e; k++) {
+            const w = matchLineWeight(srcSigs[k], m.sig);
+            if (w > 0) {
+              matchedCount++;
+              score += w;
+              scanFrom = k + 1;
+              break;
+            }
+          }
+        }
+        if (matchedCount >= 2 && score >= 5) {
+          const tieDist = Math.abs(s - cursorLine) * 0.001;
+          const netScore = score - tieDist;
+          if (!bestWindow || netScore > bestWindow.netScore) {
+            bestWindow = { s, e, netScore };
+          }
+        }
+      }
+    }
+    if (bestWindow) {
+      return makeRange(bestWindow.s, bestWindow.e, 'anchor');
+    }
+  }
+
+  // 3. Sliding offset alignment (handles single-line edits or snippets whose outer lines changed)
+  const buckets = new Map();
+  for (const m of meaningful) {
+    for (let k = 0; k < srcLines.length; k++) {
+      const w = matchLineWeight(srcSigs[k], m.sig);
+      if (w <= 0) continue;
+      const offset = k - m.idx;
+      let entry = buckets.get(offset);
+      if (!entry) {
+        entry = { offset, score: 0, matches: 0, minSrc: k, maxSrc: k };
+        buckets.set(offset, entry);
+      }
+      entry.score += w;
+      entry.matches += 1;
+      if (k < entry.minSrc) entry.minSrc = k;
+      if (k > entry.maxSrc) entry.maxSrc = k;
+    }
+  }
+
+  const allBuckets = Array.from(buckets.values());
+  if (allBuckets.length > 0) {
+    allBuckets.sort((a, b) =>
+      (b.score - a.score) ||
+      (b.matches - a.matches) ||
+      (Math.abs(a.minSrc - cursorLine) - Math.abs(b.minSrc - cursorLine))
+    );
+    const best = allBuckets[0];
+    const tiedTop = allBuckets.filter(b => b.score === best.score && b.matches === best.matches);
+    const confidentSingle = meaningful.length === 1 && (tiedTop.length === 1 ? best.score >= 2 : best.score >= 4);
+    const confidentMulti = meaningful.length >= 2 && (best.matches >= 2 || (tiedTop.length === 1 && best.score >= 4));
+    if (confidentSingle || confidentMulti) {
+      return makeRange(best.minSrc, best.maxSrc, 'offset');
+    }
+  }
+
+  return null;
 }
 
 function computeLineDiff(oldText, newText) {
@@ -699,7 +880,7 @@ export default function PilotCodeEditor() {
   const [ollamaSession, setOllamaSession] = useState(aiSessionStore.ollamaSession);
   const [aiSplitRatio, setAiSplitRatio] = useState(aiSessionStore.aiSplitRatio);
   const [prevCodeBeforeAi, setPrevCodeBeforeAi] = useState(aiSessionStore.prevCodeBeforeAi);
-  const [hasTelemetry, setHasTelemetry] = useState(false);
+  const [hasTelemetry, setHasTelemetry] = useState(() => Boolean(aiSessionStore.latestTelemetry));
   const [webAiOpenMap, setWebAiOpenMap] = useState(() => ({
     gemini: Boolean(aiSessionStore.webAiSessionStarted.gemini),
     chatgpt: Boolean(aiSessionStore.webAiSessionStarted.chatgpt)
@@ -721,7 +902,7 @@ export default function PilotCodeEditor() {
   const chatScrollRef = useRef(null);
   const abortControllerRef = useRef(null);
   const initInFlightRef = useRef(false);
-  const telemetryRef = useRef(null);
+  const telemetryRef = useRef(aiSessionStore.latestTelemetry);
   const traceHistoryRef = useRef([]);
   const manifestRegsRef = useRef([]);
   const hiddenTraceKeysRef = useRef({});
@@ -878,6 +1059,42 @@ export default function PilotCodeEditor() {
   };
 
   // Passive Telemetry & Hardware Trace Listener (zero 30Hz re-render overhead on editor)
+  const updateTlm = (j, historical = false) => {
+    if (!j || (j.type && j.type !== 'space_guidance')) return false;
+    const next = { ...j, isHistorical: Boolean(historical || j.isHistorical) };
+    telemetryRef.current = next;
+    aiSessionStore.latestTelemetry = next;
+    setHasTelemetry(prev => (prev ? prev : true));
+    return true;
+  };
+
+  const seedTelemetryFromTrace = (arr) => {
+    if (!Array.isArray(arr) || telemetryRef.current) return false;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const t = arr[i]?.telemetry;
+      if (t && (!t.type || t.type === 'space_guidance')) {
+        return updateTlm(t, false);
+      }
+    }
+    return false;
+  };
+
+  // One-shot fallback fetch (no interval polling) when editor mounts after socket replay or scenario completion
+  const fetchTelemetryOnce = async () => {
+    if (telemetryRef.current) return true;
+    const paths = ['/tmp/fbb_scenario_telemetry.json', '/tmp/space_guidance_telemetry.json'];
+    for (const p of paths) {
+      try {
+        const res = await fetch(`/api/file?path=${encodeURIComponent(p)}&_t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const j = await res.json();
+          if (updateTlm(j, false)) return true;
+        }
+      } catch (e) {}
+    }
+    return seedTelemetryFromTrace(traceHistoryRef.current);
+  };
+
   const refreshTraceFromServer = async () => {
     try {
       const [trRes, mfRes] = await Promise.all([
@@ -889,6 +1106,9 @@ export default function PilotCodeEditor() {
         if (Array.isArray(arr)) {
           traceHistoryRef.current = arr.slice(-500);
           setTraceCount(traceHistoryRef.current.length);
+          if (!telemetryRef.current) {
+            seedTelemetryFromTrace(traceHistoryRef.current);
+          }
         }
       }
       if (mfRes && mfRes.ok) {
@@ -899,16 +1119,13 @@ export default function PilotCodeEditor() {
         });
         manifestRegsRef.current = flatRegs;
       }
+      if (!telemetryRef.current) {
+        await fetchTelemetryOnce();
+      }
     } catch (e) {}
   };
 
   useEffect(() => {
-    const updateTlm = (j, historical = false) => {
-      if (!j || (j.type && j.type !== 'space_guidance')) return;
-      telemetryRef.current = { ...j, isHistorical: Boolean(historical || j.isHistorical) };
-      setHasTelemetry(prev => (prev ? prev : true));
-    };
-
     refreshTraceFromServer();
 
     let sock = window.FBB?.socket;
@@ -920,6 +1137,9 @@ export default function PilotCodeEditor() {
       if (Array.isArray(arr)) {
         traceHistoryRef.current = arr.slice(-500);
         setTraceCount(traceHistoryRef.current.length);
+        if (!telemetryRef.current) {
+          seedTelemetryFromTrace(traceHistoryRef.current);
+        }
       }
     };
     const onTraceUpdate = (snap) => {
@@ -1545,12 +1765,16 @@ export default function PilotCodeEditor() {
   const applyCodeToEditor = (newSnippet, mode) => {
     setPrevCodeBeforeAi(code);
     if (mode === 'selection') {
-      const start = (smartApplyModal && typeof smartApplyModal.selStart === 'number')
-        ? smartApplyModal.selStart
-        : (textareaRef.current ? textareaRef.current.selectionStart : (selectionRef.current?.start || 0));
-      const end = (smartApplyModal && typeof smartApplyModal.selEnd === 'number')
-        ? smartApplyModal.selEnd
-        : (textareaRef.current ? textareaRef.current.selectionEnd : (selectionRef.current?.end || start));
+      const start = smartApplyMatch
+        ? smartApplyMatch.start
+        : (smartApplyModal && typeof smartApplyModal.selStart === 'number'
+            ? smartApplyModal.selStart
+            : (textareaRef.current ? textareaRef.current.selectionStart : (selectionRef.current?.start || 0)));
+      const end = smartApplyMatch
+        ? smartApplyMatch.end
+        : (smartApplyModal && typeof smartApplyModal.selEnd === 'number'
+            ? smartApplyModal.selEnd
+            : (textareaRef.current ? textareaRef.current.selectionEnd : (selectionRef.current?.end || start)));
       const aligned = alignSnippetForInsert(code, start, end, newSnippet);
       setCode(aligned.nextCode);
       selectionRef.current = { start: aligned.newCursorPos, end: aligned.newCursorPos };
@@ -1561,7 +1785,13 @@ export default function PilotCodeEditor() {
           ta.setSelectionRange(aligned.newCursorPos, aligned.newCursorPos);
         }
       }, 20);
-      setStatusMsg(`✨ Inserted at Line ${aligned.lineNum} (Auto-Indent: ${aligned.indentCols}sp — Ctrl+S to save)`);
+      if (smartApplyMatch?.mode === 'auto') {
+        setStatusMsg(`🎯 Replaced L${smartApplyMatch.startLine}–L${smartApplyMatch.endLine} (Auto-Matched, Indent: ${aligned.indentCols}sp — Ctrl+S to save)`);
+      } else if (smartApplyMatch?.mode === 'manual') {
+        setStatusMsg(`📌 Replaced selection at Line ${aligned.lineNum} (Auto-Indent: ${aligned.indentCols}sp — Ctrl+S to save)`);
+      } else {
+        setStatusMsg(`✨ Inserted at Line ${aligned.lineNum} (Auto-Indent: ${aligned.indentCols}sp — Ctrl+S to save)`);
+      }
       setStatusType('success');
     } else {
       setCode(newSnippet);
@@ -1763,7 +1993,11 @@ export default function PilotCodeEditor() {
 
     // Build ONLY the lightweight per-turn payload (NEVER re-sends full pilot.py on every turn!)
     const turnParts = [displayUserMsg];
+    let missingTlmNotice = null;
     if (aiIncludeTelemetry) {
+      if (!telemetryRef.current) {
+        await fetchTelemetryOnce();
+      }
       if (syntaxError) {
         const errLineStr = syntaxError.line ? `Line ${syntaxError.line}` : 'Unknown line';
         turnParts.push(`⚠️ Current Syntax Error (${errLineStr}): \`${syntaxError.message}\``);
@@ -1771,6 +2005,13 @@ export default function PilotCodeEditor() {
       if (telemetryRef.current) {
         const tlmSummary = formatTelemetrySummary(telemetryRef.current);
         if (tlmSummary) turnParts.push(tlmSummary);
+      } else {
+        missingTlmNotice = {
+          id: `tlm_warn_${Date.now()}`,
+          role: 'system-notice',
+          content: '⚠️ [Attach TLM] is enabled, but no telemetry has been received yet (run the scenario first). Sent without TLM.',
+          timestamp: new Date().toLocaleTimeString()
+        };
       }
       const { start, end } = selectionRef.current || { start: 0, end: 0 };
       if (end > start && end <= code.length) {
@@ -1810,7 +2051,9 @@ export default function PilotCodeEditor() {
       timestamp: new Date().toLocaleTimeString()
     };
 
-    const nextHistory = [...chatMessages, userMsgObj];
+    const nextHistory = missingTlmNotice
+      ? [...chatMessages, missingTlmNotice, userMsgObj]
+      : [...chatMessages, userMsgObj];
     setChatMessages([...nextHistory, assistantMsgObj]);
     if (overridePrompt === null) setChatInput('');
     setAiStreaming(true);
@@ -2037,12 +2280,33 @@ export default function PilotCodeEditor() {
   }, [smartApplyModal?.rawText]);
 
   const activeApplyBlock = smartApplyBlocks[smartApplyModal?.selectedBlockIdx || 0] || smartApplyBlocks[0] || null;
+  const smartApplyMatch = useMemo(() => {
+    if (!smartApplyModal || !activeApplyBlock) return null;
+    const rawStart = typeof smartApplyModal.selStart === 'number' ? smartApplyModal.selStart : (selectionRef.current?.start || 0);
+    const rawEnd = typeof smartApplyModal.selEnd === 'number' ? smartApplyModal.selEnd : (selectionRef.current?.end || rawStart);
+    if (rawEnd > rawStart) {
+      return { mode: 'manual', start: rawStart, end: rawEnd };
+    }
+    const auto = findTargetRangeForSnippet(code, activeApplyBlock.code, rawStart);
+    if (auto) {
+      return {
+        mode: 'auto',
+        start: auto.charStart,
+        end: auto.charEnd,
+        startLine: auto.startLine,
+        endLine: auto.endLine,
+        reason: auto.reason
+      };
+    }
+    return { mode: 'cursor', start: rawStart, end: rawEnd };
+  }, [code, activeApplyBlock?.code, smartApplyModal?.selStart, smartApplyModal?.selEnd]);
+
   const smartApplyAligned = useMemo(() => {
     if (!smartApplyModal || !activeApplyBlock) return null;
-    const start = typeof smartApplyModal.selStart === 'number' ? smartApplyModal.selStart : (selectionRef.current?.start || 0);
-    const end = typeof smartApplyModal.selEnd === 'number' ? smartApplyModal.selEnd : (selectionRef.current?.end || start);
+    const start = smartApplyMatch ? smartApplyMatch.start : (selectionRef.current?.start || 0);
+    const end = smartApplyMatch ? smartApplyMatch.end : start;
     return alignSnippetForInsert(code, start, end, activeApplyBlock.code);
-  }, [code, activeApplyBlock?.code, smartApplyModal?.selStart, smartApplyModal?.selEnd]);
+  }, [code, activeApplyBlock?.code, smartApplyMatch]);
 
   const smartApplyDiff = useMemo(() => {
     if (!activeApplyBlock) return null;
@@ -2372,7 +2636,7 @@ export default function PilotCodeEditor() {
             onChange: (e) => setAiIncludeTelemetry(e.target.checked),
             style: { margin: 0, cursor: 'pointer', accentColor: '#38bdf8' }
           }),
-          hasTelemetry ? '📡 Attach TLM (LIVE)' : '📡 Attach TLM'
+          hasTelemetry ? '📡 Attach TLM (LIVE)' : '📡 Attach TLM (No Data)'
         ),
 
         // Selective Hardware Trace Attachment Toggle + Signal Picker Trigger
@@ -3539,7 +3803,11 @@ export default function PilotCodeEditor() {
                     fontSize: '10px',
                     cursor: 'pointer'
                   }
-                }, smartApplyAligned ? `📌 Insert L${smartApplyAligned.lineNum} (Indent ${smartApplyAligned.indentCols}sp)` : '📌 Selection Insert'),
+                }, smartApplyMatch?.mode === 'auto'
+                  ? `🎯 Auto-Matched L${smartApplyMatch.startLine}–L${smartApplyMatch.endLine} (Indent ${smartApplyAligned?.indentCols ?? 0}sp)`
+                  : smartApplyAligned
+                    ? `${smartApplyMatch?.mode === 'manual' ? '📌 Replace Selection' : '📌 Insert'} L${smartApplyAligned.lineNum} (Indent ${smartApplyAligned.indentCols}sp)`
+                    : '📌 Selection Insert'),
                 React.createElement('button', {
                   onClick: () => setSmartApplyModal(prev => ({ ...prev, previewMode: 'full' })),
                   style: {
@@ -3563,15 +3831,23 @@ export default function PilotCodeEditor() {
             },
               smartApplyDiff.preview.length === 0
                 ? React.createElement('div', { style: { padding: '6px 10px', color: '#94a3b8' } }, '(No differences from current code)')
-                : smartApplyDiff.preview.slice(0, 120).map((row, rIdx) => React.createElement('div', {
-                    key: rIdx,
-                    style: {
-                      padding: '0 10px',
-                      whiteSpace: 'pre',
-                      background: row.type === 'add' ? 'rgba(34, 197, 94, 0.14)' : row.type === 'del' ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
-                      color: row.type === 'add' ? '#86efac' : row.type === 'del' ? '#fca5a5' : row.type === 'sep' ? '#475569' : '#94a3b8'
-                    }
-                  }, `${row.type === 'add' ? '+ ' : row.type === 'del' ? '- ' : row.type === 'sep' ? '  ' : '  '}${row.text}`))
+                : smartApplyDiff.preview.slice(0, 120).map((row, rIdx) => {
+                    const lineCol = row.type === 'del' || row.type === 'eq'
+                      ? String(row.oldLine ?? '').padStart(4, ' ')
+                      : row.type === 'add'
+                        ? String(row.newLine ?? '').padStart(4, ' ')
+                        : '    ';
+                    const sign = row.type === 'add' ? '+' : row.type === 'del' ? '-' : ' ';
+                    return React.createElement('div', {
+                      key: rIdx,
+                      style: {
+                        padding: '0 10px',
+                        whiteSpace: 'pre',
+                        background: row.type === 'add' ? 'rgba(34, 197, 94, 0.14)' : row.type === 'del' ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
+                        color: row.type === 'add' ? '#86efac' : row.type === 'del' ? '#fca5a5' : row.type === 'sep' ? '#475569' : '#94a3b8'
+                      }
+                    }, `${lineCol} | ${sign} ${row.text}`);
+                  })
             )
           )
         ),
@@ -3604,7 +3880,11 @@ export default function PilotCodeEditor() {
               fontWeight: 'bold',
               cursor: activeApplyBlock ? 'pointer' : 'default'
             }
-          }, smartApplyAligned ? `📌 Insert at L${smartApplyAligned.lineNum} (Auto-Indent: ${smartApplyAligned.indentCols}sp)` : '📌 Insert / Replace Selection'),
+          }, smartApplyMatch?.mode === 'auto'
+            ? `🎯 Replace L${smartApplyMatch.startLine}–L${smartApplyMatch.endLine} (Indent: ${smartApplyAligned?.indentCols ?? 0}sp)`
+            : smartApplyAligned
+              ? `${smartApplyMatch?.mode === 'manual' ? '📌 Replace Selection at' : '📌 Insert at'} L${smartApplyAligned.lineNum} (Auto-Indent: ${smartApplyAligned.indentCols}sp)`
+              : '📌 Insert / Replace Selection'),
           React.createElement('button', {
             disabled: !activeApplyBlock,
             onClick: () => activeApplyBlock && applyCodeToEditor(activeApplyBlock.code, 'full'),
