@@ -13,7 +13,7 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 391.82722460851073
+                    "size": 392
                 },
                 {
                     "type": "branch",
@@ -42,7 +42,7 @@
                                         "activeView": "chaosEngine",
                                         "id": "1"
                                     },
-                                    "size": 435.71228484157473
+                                    "size": 436
                                 }
                             ],
                             "size": 651
@@ -60,7 +60,7 @@
                             "size": 509
                         }
                     ],
-                    "size": 1231.7122848415747
+                    "size": 1232
                 },
                 {
                     "type": "branch",
@@ -88,7 +88,7 @@
                             "size": 719
                         }
                     ],
-                    "size": 494.46049054991454
+                    "size": 494
                 }
             ],
             "size": 1160
@@ -130,6 +130,14 @@
             },
             "title": "SG Pilot Code Editor"
         },
+        "chaosEngine": {
+            "id": "chaosEngine",
+            "contentComponent": "chaosEngine",
+            "params": {
+                "_componentName": "chaosEngine"
+            },
+            "title": "Chaos & Fault Injection"
+        },
         "registerTracer": {
             "id": "registerTracer",
             "contentComponent": "registerTracer",
@@ -146,14 +154,6 @@
                 "_componentName": "uartTerminal"
             },
             "title": "UART: uart0"
-        },
-        "chaosEngine": {
-            "id": "chaosEngine",
-            "contentComponent": "chaosEngine",
-            "params": {
-                "_componentName": "chaosEngine"
-            },
-            "title": "Chaos & Fault Injection"
         },
         "sg-telemetry-gauge": {
             "id": "sg-telemetry-gauge",
@@ -172,7 +172,7 @@
             "title": "SG Chaos FDIR & Scorecard"
         }
     },
-    "activeGroup": "1",
+    "activeGroup": "6",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",

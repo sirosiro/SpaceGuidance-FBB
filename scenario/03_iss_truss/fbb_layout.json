@@ -43,7 +43,7 @@
                             "size": 516
                         }
                     ],
-                    "size": 959
+                    "size": 1042.5707670776173
                 },
                 {
                     "type": "branch",
@@ -60,7 +60,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "6"
                                     },
-                                    "size": 398
+                                    "size": 356
                                 },
                                 {
                                     "type": "leaf",
@@ -71,7 +71,7 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 402
+                                    "size": 360.42923292238265
                                 }
                             ],
                             "size": 465
@@ -89,7 +89,7 @@
                             "size": 695
                         }
                     ],
-                    "size": 800
+                    "size": 716.4292329223827
                 }
             ],
             "size": 1160
@@ -143,10 +143,10 @@
             "id": "uartTerminal_vfpga_uart_1",
             "contentComponent": "uartTerminal",
             "params": {
-                "deviceName": "serial",
+                "deviceName": "uart0",
                 "_componentName": "uartTerminal"
             },
-            "title": "UART: serial"
+            "title": "UART: uart0"
         },
         "sg-telemetry-gauge": {
             "id": "sg-telemetry-gauge",
@@ -181,7 +181,7 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "5",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",

@@ -43,7 +43,7 @@
                             "size": 510
                         }
                     ],
-                    "size": 802
+                    "size": 981.35201136861
                 },
                 {
                     "type": "branch",
@@ -60,7 +60,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "6"
                                     },
-                                    "size": 452
+                                    "size": 363
                                 },
                                 {
                                     "type": "leaf",
@@ -71,10 +71,10 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 457
+                                    "size": 366.64798863139004
                                 }
                             ],
-                            "size": 500
+                            "size": 459
                         },
                         {
                             "type": "leaf",
@@ -83,13 +83,13 @@
                                     "chaosEngine",
                                     "sg-pilot-editor"
                                 ],
-                                "activeView": "sg-pilot-editor",
+                                "activeView": "chaosEngine",
                                 "id": "1"
                             },
-                            "size": 660
+                            "size": 701
                         }
                     ],
-                    "size": 909
+                    "size": 729.64798863139
                 }
             ],
             "size": 1160
@@ -143,10 +143,10 @@
             "id": "uartTerminal_vfpga_uart_1",
             "contentComponent": "uartTerminal",
             "params": {
-                "deviceName": "serial",
+                "deviceName": "uart0",
                 "_componentName": "uartTerminal"
             },
-            "title": "UART: serial"
+            "title": "UART: uart0"
         },
         "sg-telemetry-gauge": {
             "id": "sg-telemetry-gauge",
@@ -181,7 +181,7 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "4",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",

@@ -54,13 +54,13 @@
                                     "registerTracer",
                                     "uartTerminal_vfpga_uart_1"
                                 ],
-                                "activeView": "uartTerminal_vfpga_uart_1",
+                                "activeView": "registerTracer",
                                 "id": "5"
                             },
                             "size": 580
                         }
                     ],
-                    "size": 857
+                    "size": 1042.7812389265746
                 },
                 {
                     "type": "branch",
@@ -77,7 +77,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "6"
                                     },
-                                    "size": 449
+                                    "size": 357
                                 },
                                 {
                                     "type": "leaf",
@@ -88,7 +88,7 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 453
+                                    "size": 359.2187610734254
                                 }
                             ],
                             "size": 465
@@ -106,7 +106,7 @@
                             "size": 695
                         }
                     ],
-                    "size": 902
+                    "size": 716.2187610734254
                 }
             ],
             "size": 1160
@@ -168,10 +168,10 @@
             "id": "uartTerminal_vfpga_uart_1",
             "contentComponent": "uartTerminal",
             "params": {
-                "deviceName": "serial",
+                "deviceName": "uart0",
                 "_componentName": "uartTerminal"
             },
-            "title": "UART: serial"
+            "title": "UART: uart0"
         },
         "sg-telemetry-gauge": {
             "id": "sg-telemetry-gauge",
