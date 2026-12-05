@@ -1,46 +1,44 @@
-# SpaceGuidance-FBB ROS 2 ＆ ハードウェア・クライアント・ドライバ層
+# SpaceGuidance-FBB ROS 2 ＆ PS アビオニクス・サポートライブラリ
 
-本ディレクトリ（`ros2/`）は、SpaceGuidance-FBB における **ガイダンス・ファームウェア（上位フライトソフトウェア）とハードウェア（仮想シミュレータ / 実機 FPGA）を仲介するハードウェア抽象化レイヤ（HAL: Hardware Abstraction Layer）** の実装と設計指針を管理しています。
+本ディレクトリ（`ros2/`）は、SpaceGuidance-FBB における **ガイダンス・ファームウェア（`pilot.py` や ROS 2 ノード）とハードウェア（`/dev/uio0` AXI4-Lite MMIO）を仲介する PS 側サポートライブラリ** を提供します。
 
 ---
 
-## 1. コア設計思想: 「外部依存なしの即時実行」＋「ROS 2 エコシステムへの拡張性」
+## 1. コア設計思想: 「ゼロ依存 Rust アビオニクス＋軽量 Python ctypes」＋「ROS 2 拡張性」
 
-本ディレクトリは `ros2/` という名称を持っていますが、中核となるドライバ [`ros2/nodes/guidance_controller.py`](./nodes/guidance_controller.py) は **あえて ROS 2 (`rclpy`) をハードコードで必須とせず、Python 標準ライブラリのみで完結するピュア Python** として実装されています。
+標準サポートライブラリ [`ros2/nodes/sg_avionics.py`](./nodes/sg_avionics.py) は、外部クレート依存ゼロの Rust ライブラリ（[`avionics_rs/`](../avionics_rs) → `bin/libsg_avionics.so`）を Python 標準の `ctypes` で直接呼び出す設計を採用しています。ROS 2 (`rclpy`) を必須とせず、すべてのハードウェア入出力を **`/dev/uio0`（F-BB C-Shim 経由の Verilator RTL、または実機 Zynq UIO）のみ** に厳格統一しています。
 
 ```mermaid
 graph TD
-    subgraph STANDALONE_PATH["① 標準実行パス (Zero-Dependency Standalone)"]
+    subgraph STANDALONE_PATH["① 標準実行パス (Zero-Dependency PS Support Library)"]
         PILOT["パイロット自律操縦スクリプト<br/>(scenario/*/pilot.py)"]
-        DRIVER["SpaceGuidanceHardware<br/>(guidance_controller.py)"]
-        PILOT -->|ダイレクト呼出| DRIVER
+        WRAP["SgAvionics / SgNavState<br/>(ros2/nodes/sg_avionics.py)"]
+        RUST["ゼロ依存 Rust コア<br/>(avionics_rs / libsg_avionics.so)"]
+        PILOT -->|Python API 呼出| WRAP -->|ctypes C ABI| RUST
     end
 
     subgraph ROS2_PATH["② ROS 2 連携パス (Optional ROS 2 Bridge)"]
         ROS2_ECO["ROS 2 エコシステム<br/>(Nav2 / RViz2 / Foxglove Studio)"]
         ROS2_NODE["ROS 2 ガイダンスノード<br/>(rclpy.node.Node)"]
         ROS2_ECO <-->|/cmd_vel, /odom, /imu| ROS2_NODE
-        ROS2_NODE -->|バックエンドとして再利用| DRIVER
+        ROS2_NODE -->|バックエンドとして再利用| WRAP
     end
 
-    subgraph HW_TARGET["通信ターゲット (Sim-to-Real)"]
-        SHM["仮想シミュレータ<br/>/dev/shm/fbb_space_guidance_shm (mmap)"]
-        UIO["実機 Zynq FPGA<br/>/dev/uio0 (MMIO レジスタ)"]
+    subgraph HW_TARGET["単一ハードウェア境界 (Plant-in-the-Loop / Zynq 実機)"]
+        UIO["/dev/uio0 (AXI4-Lite 40レジスタ MMIO)<br/>F-BB Verilator RTL ↔ FbbPlantBridge / 実機 Zynq PL"]
     end
 
-    DRIVER -->|F-BB 仮想環境| SHM
-    DRIVER -->|実機 Zynq 環境| UIO
+    RUST <==>|"/dev/uio0 のみ (JSON / SHM バイパス禁止)"| UIO
 ```
 
-### あえて「ピュア Python」に徹した 3 つの工学的理由
+### この 2 層構成（Rust + Python `ctypes`）を採用する工学的理由
 
-1. **環境依存の完全排除（どこでも 0.1 秒で即座起動）**:
-   * ROS 2（Humble や Iron 等）のパッケージ群（DDS 通信層、colcon ビルドシステム、多数の C++ 共有ライブラリ）のインストールが不要です。
-   * 素の Linux、最小構成の Docker コンテナ、GitHub Actions の CI/CD、または実機 Zynq の Yocto/Alpine Linux 上でも、`python3 pilot.py` 一発で即座に動作します。
-2. **20ms (50Hz) 決定論的リアルタイムループのジッター排除**:
-   * 通信ミドルウェア（DDS のパケットシリアライズ/デシリアライズ）を経由せず、共有メモリ（`mmap`）や UIO レジスタへ直接アクセスするため、マイクロ秒オーダーの超高速・確定的な同期が可能です。
+1. **環境依存の完全排除（Rust `rlib`/`cdylib` ＋ Python 標準ライブラリのみ）**:
+   * `avionics_rs` の `Cargo.toml` は外部クレート依存が 0 件であり、`ros2/` 側も `rclpy` や `numpy` を不要とするため、`python3 pilot.py` 一発で即座に動作します。
+2. **確定的な MMIO 制御とデッドレコニング航法**:
+   * Rust 側で `/dev/uio0` を直接 `mmap` し、`HW_TIMESTAMP` 同期および IMU・スタートラッカー・レンジ値からの航法状態推定 (`SgNavState`) を高速実行します。将来的に `pilot.rs` を構築する場合も、同じ Rust クレート (`rlib`) をそのまま共有できます。
 3. **初学者・制御工学への集中**:
-   * 初学者や教育競技において、ROS 2 の複雑なノード管理（`rclpy.init()`, `spin()`, QoS 設定等）に煩わされることなく、純粋な姿勢制御アルゴリズム（PD 制御、微分ダンピング、推測航法、FDIR）の設計に集中できます。
+   * 初学者や教育競技において、ROS 2 のノード管理に煩わされることなく、純粋な姿勢制御（PD 制御、デタンブル、12ch SysID、制御配分）の設計に集中できます。
 
 ---
 
@@ -48,46 +46,51 @@ graph TD
 
 | モジュール名 | ファイルパス | 責務と特徴 |
 | :--- | :--- | :--- |
-| **Hardware Driver** | [`nodes/guidance_controller.py`](./nodes/guidance_controller.py) | **Sim-to-Real 透過ドライバ (`SpaceGuidanceHardware`)**<br>・仮想環境（`/dev/shm`）と実機 Zynq（`/dev/uio0`）の自動フォールバック<br>・Seqlock ロックフリー・リトライループによる 6-DoF テレメトリの分断のない一貫した取得（ティアフリー読み取り）<br>・ハードウェアウォッチドッグの定期キック (`kick_watchdog`)<br>・Zynq PS UART1（`/dev/ttyPS1`）への透過的複製出力 (`UartTee`) |
+| **Unified PS Avionics** | [`nodes/sg_avionics.py`](./nodes/sg_avionics.py) | **現行標準 PS ライブラリ (`SgAvionics`, `SgRawRegs`, `SgNavState`)**<br>・`libsg_avionics.so` 経由で `/dev/uio0` の 40 レジスタ（`0x00`〜`0x9C`）のみへアクセス（バイパス経路なし）<br>・ハードウェア時刻ポーリング待機 (`wait_sim_us`)、ウォッチドッグ定期キック (`kick_watchdog`)<br>・Stage 3 点検スキャン補助 (`set_inspection_scan`)、Zynq PS UART1 ミラーリング (`UartTee`) |
+| **Legacy Compatibility Driver** | [`nodes/guidance_controller.py`](./nodes/guidance_controller.py) | **旧 SIL 互換ドライバ (`SpaceGuidanceHardware`)**<br>・レガシー実行スクリプト（`run_mission.sh` / `/dev/shm` 版 `space_guidance_daemon`）との後方互換用 |
 
 ---
 
-## 3. 主要 API 仕様 (`SpaceGuidanceHardware`)
+## 3. 主要 API 仕様 (`SgAvionics`)
 
-ガイダンススクリプト（`pilot.py`）や ROS 2 ノードから使用する主要インターフェースです：
+現行全 5 ステージの `pilot.py` や ROS 2 ノードから使用する標準インターフェースです：
 
 ```python
-from guidance_controller import SpaceGuidanceHardware
+from sg_avionics import SgAvionics
 
-hw = SpaceGuidanceHardware()
+with SgAvionics("/dev/uio0") as av:
+    av.set_safety_limit(1.0)
+    av.engage(mission_engage=True)
 
-# 1. テレメトリの取得 (辞書および属性アクセスの両対応)
-tlm = hw.read_registers()
-pos_x = tlm.pos_x          # 3次元位置 (m)
-roll  = tlm.roll           # ロール姿勢角 (rad)
-rpm   = tlm.wheel_rpm      # リアクションホイール回転数
+    # 1. 慣性航法・センサ推定状態の取得 (MMIO生レジスタからの推定)
+    nav = av.read_nav()
+    pos_x, yaw = nav.pos_x, nav.yaw
+    omega_z    = nav.omega_z
+    edge_err   = nav.sensor_edge
 
-# 2. ウォッチドッグのキック (10ms ハードウェアタイムアウト防止)
-hw.kick_watchdog()
+    # 2. ハードウェア生レジスタ直読（必要な場合）
+    raw = av.read_raw()
+    sr_status = raw.sr_status
 
-# 3. 推進・姿勢コマンドの出力 (Q16.16 固定小数点へ自動変換)
-hw.write_commands(
-    thrust_x=0.5,           # X軸推進力 (-1.0 ~ +1.0)
-    thrust_y=0.2,           # Y軸横移動 (-1.0 ~ +1.0)
-    torque=-0.1,            # 旋回トルク (-1.0 ~ +1.0)
-    wheel_torque=0.05,      # リアクションホイール目標トルク
-    fdir_mode=0             # 0: Nominal, 1: LOS, 2: Station-Keeping
-)
+    # 3. ウォッチドッグ更新 & シミュレーション時刻ベースの正確な待機
+    av.kick_watchdog()
+    nav = av.wait_sim_us(delta_us=20_000, kick_wdt=True)
 
-# 4. 公式評価サマリーの出力 (OfficialReferee SSOT)
-hw.print_summary("STAGE 1 MISSION")
+    # 4. 推進・ホイール・12chパルス指令の出力 (/dev/uio0 へ書込み)
+    av.write_cmd(
+        thrust_x=0.5,
+        thrust_y=0.0,
+        torque_z=-0.1,
+        wheel_torque_z=0.05,
+        rcs_pulse_mask=0,
+    )
 ```
 
 ---
 
 ## 4. ROS 2 との連携（拡張方法）
 
-ROS 2 のツールチェーン（Nav2、RViz2、Foxglove Studio、BehaviorTree.CPP 等）と統合したい場合は、`SpaceGuidanceHardware` をバックエンドとして呼び出すラッパーノードを作成することで、既存のフライトロジックを変更することなくシームレスに拡張できます。
+ROS 2 のツールチェーン（Nav2、RViz2、Foxglove Studio、BehaviorTree.CPP 等）と統合したい場合は、`SgAvionics` をバックエンドとして呼び出すラッパーノードを作成することで、同一の `/dev/uio0` ハードウェア境界を維持したままシームレスに拡張できます。
 
 ### ROS 2 ブリッジノードの実装例
 
@@ -98,13 +101,13 @@ import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from guidance_controller import SpaceGuidanceHardware
+from sg_avionics import SgAvionics
 
 class SpaceGuidanceBridgeNode(Node):
     def __init__(self):
         super().__init__('space_guidance_bridge')
-        self.hw = SpaceGuidanceHardware()
-        self.hw.engage()
+        self.av = SgAvionics('/dev/uio0')
+        self.av.engage()
 
         # サブスクライバー: ROS 2 からの速度・推力指令を受信
         self.sub_cmd = self.create_subscription(Twist, '/cmd_vel', self.cmd_callback, 10)
@@ -116,23 +119,27 @@ class SpaceGuidanceBridgeNode(Node):
         self.timer = self.create_timer(0.02, self.timer_callback)
 
     def cmd_callback(self, msg: Twist):
-        self.hw.write_commands(
+        self.av.write_cmd(
             thrust_x=msg.linear.x,
             thrust_y=msg.linear.y,
-            torque=msg.angular.z
+            torque_z=msg.angular.z
         )
 
     def timer_callback(self):
-        self.hw.kick_watchdog()
-        tlm = self.hw.read_registers()
+        self.av.kick_watchdog()
+        nav = self.av.read_nav()
 
         odom = Odometry()
         odom.header.stamp = self.get_clock().now().to_msg()
         odom.header.frame_id = 'odom'
-        odom.pose.pose.position.x = tlm.pos_x
-        odom.pose.pose.position.y = tlm.pos_y
-        odom.pose.pose.position.z = tlm.get('pos_z', 0.0)
+        odom.pose.pose.position.x = nav.pos_x
+        odom.pose.pose.position.y = nav.pos_y
+        odom.pose.pose.position.z = nav.pos_z
         self.pub_odom.publish(odom)
+
+    def destroy_node(self):
+        self.av.close()
+        super().destroy_node()
 
 def main():
     rclpy.init()
@@ -142,7 +149,6 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        node.hw.close()
         node.destroy_node()
         rclpy.shutdown()
 

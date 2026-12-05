@@ -43,7 +43,7 @@
                             "size": 506
                         }
                     ],
-                    "size": 920.2748190211132
+                    "size": 920
                 },
                 {
                     "type": "leaf",
@@ -54,7 +54,7 @@
                         "activeView": "chaosEngine",
                         "id": "1"
                     },
-                    "size": 431.8593731606379
+                    "size": 432
                 },
                 {
                     "type": "branch",
@@ -82,7 +82,7 @@
                             "size": 696
                         }
                     ],
-                    "size": 358.86580781824887
+                    "size": 359
                 }
             ],
             "size": 1160
@@ -166,12 +166,12 @@
             "title": "SG Telemetry & C&W"
         }
     },
-    "activeGroup": "5",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
             "mode": "zero_center",
-            "timebaseSpan": "all"
+            "timebaseSpan": 100
         },
         "monitor": {
             "expandedDevices": {},
@@ -184,20 +184,21 @@
                 "vfpga_reg_Extended 3D Kinematics & Physical Dynamics": false,
                 "vfpga_reg_Optical Laser Docking & Relative Alignment": false,
                 "vfpga_reg_Scores & Status Flags": true,
-                "vfpga_reg_Strings & Buffers": false
+                "vfpga_reg_Strings & Buffers": false,
+                "vfpga_reg_Hardware Monotonic Clock & Raw Q16.16 Sensor Suite": true
             }
         },
         "hiddenTraceKeys": {
             "vfpga_reg_CR_CTRL": false,
             "vfpga_reg_SR_STATUS": false,
-            "vfpga_reg_SENSOR_RAW": false,
+            "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
             "vfpga_reg_THRUST_CMD_Y": false,
             "vfpga_reg_THRUST_CMD_Z": false,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
-            "vfpga_reg_WATCHDOG_KICK": false,
+            "vfpga_reg_WATCHDOG_KICK": true,
             "vfpga_reg_CHAOS_FAULT_INJ": false,
             "vfpga_reg_WHEEL_TORQUE_CMD": false,
             "vfpga_reg_POS_X_L": true,

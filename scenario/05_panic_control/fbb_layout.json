@@ -13,39 +13,22 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 392
+                    "size": 407
                 },
                 {
                     "type": "branch",
                     "data": [
                         {
-                            "type": "branch",
-                            "data": [
-                                {
-                                    "type": "leaf",
-                                    "data": {
-                                        "views": [
-                                            "sg-orbit-viewer",
-                                            "sg-pilot-editor"
-                                        ],
-                                        "activeView": "sg-orbit-viewer",
-                                        "id": "5"
-                                    },
-                                    "size": 796
-                                },
-                                {
-                                    "type": "leaf",
-                                    "data": {
-                                        "views": [
-                                            "chaosEngine"
-                                        ],
-                                        "activeView": "chaosEngine",
-                                        "id": "1"
-                                    },
-                                    "size": 436
-                                }
-                            ],
-                            "size": 651
+                            "type": "leaf",
+                            "data": {
+                                "views": [
+                                    "sg-orbit-viewer",
+                                    "sg-pilot-editor"
+                                ],
+                                "activeView": "sg-orbit-viewer",
+                                "id": "5"
+                            },
+                            "size": 654
                         },
                         {
                             "type": "leaf",
@@ -55,16 +38,27 @@
                                     "uartTerminal_vfpga_uart_1"
                                 ],
                                 "activeView": "registerTracer",
-                                "id": "2"
+                                "id": "7"
                             },
-                            "size": 509
+                            "size": 506
                         }
                     ],
-                    "size": 1232
+                    "size": 920
                 },
                 {
                     "type": "branch",
                     "data": [
+                        {
+                            "type": "leaf",
+                            "data": {
+                                "views": [
+                                    "chaosEngine"
+                                ],
+                                "activeView": "chaosEngine",
+                                "id": "1"
+                            },
+                            "size": 725
+                        },
                         {
                             "type": "leaf",
                             "data": {
@@ -74,21 +68,21 @@
                                 "activeView": "sg-telemetry-gauge",
                                 "id": "6"
                             },
-                            "size": 441
-                        },
-                        {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
-                                    "sg-chaos-fdir"
-                                ],
-                                "activeView": "sg-chaos-fdir",
-                                "id": "8"
-                            },
-                            "size": 719
+                            "size": 435
                         }
                     ],
-                    "size": 494
+                    "size": 432
+                },
+                {
+                    "type": "leaf",
+                    "data": {
+                        "views": [
+                            "sg-chaos-fdir"
+                        ],
+                        "activeView": "sg-chaos-fdir",
+                        "id": "8"
+                    },
+                    "size": 359
                 }
             ],
             "size": 1160
@@ -130,14 +124,6 @@
             },
             "title": "SG Pilot Code Editor"
         },
-        "chaosEngine": {
-            "id": "chaosEngine",
-            "contentComponent": "chaosEngine",
-            "params": {
-                "_componentName": "chaosEngine"
-            },
-            "title": "Chaos & Fault Injection"
-        },
         "registerTracer": {
             "id": "registerTracer",
             "contentComponent": "registerTracer",
@@ -155,13 +141,13 @@
             },
             "title": "UART: uart0"
         },
-        "sg-telemetry-gauge": {
-            "id": "sg-telemetry-gauge",
-            "contentComponent": "sg-telemetry-gauge",
+        "chaosEngine": {
+            "id": "chaosEngine",
+            "contentComponent": "chaosEngine",
             "params": {
-                "_componentName": "sg-telemetry-gauge"
+                "_componentName": "chaosEngine"
             },
-            "title": "SG Telemetry & C&W"
+            "title": "Chaos & Fault Injection"
         },
         "sg-chaos-fdir": {
             "id": "sg-chaos-fdir",
@@ -170,6 +156,14 @@
                 "_componentName": "sg-chaos-fdir"
             },
             "title": "SG Chaos FDIR & Scorecard"
+        },
+        "sg-telemetry-gauge": {
+            "id": "sg-telemetry-gauge",
+            "contentComponent": "sg-telemetry-gauge",
+            "params": {
+                "_componentName": "sg-telemetry-gauge"
+            },
+            "title": "SG Telemetry & C&W"
         }
     },
     "activeGroup": "6",
@@ -177,34 +171,34 @@
         "tracer": {
             "selectedGroup": "ALL",
             "mode": "zero_center",
-            "timebaseSpan": "all"
+            "timebaseSpan": 100
         },
         "monitor": {
             "expandedDevices": {},
             "expandedGroups": {
                 "vfpga_reg_Standard Hardware Control & Actuation": true,
                 "vfpga_reg_Base 2D Telemetry Export": false,
-                "vfpga_reg_FDIR Mode & Official Referee Engine": false,
+                "vfpga_reg_FDIR Mode & Official Referee Engine": true,
                 "vfpga_reg_Extended Multi-Axis Control Commands": true,
                 "vfpga_reg_Synchronization Header & Seqlock": true,
                 "vfpga_reg_Extended 3D Kinematics & Physical Dynamics": false,
                 "vfpga_reg_Optical Laser Docking & Relative Alignment": false,
                 "vfpga_reg_Scores & Status Flags": true,
                 "vfpga_reg_Strings & Buffers": false,
-                "vfpga_reg_Debris Collision Dynamics": false
+                "vfpga_reg_Hardware Monotonic Clock & Raw Q16.16 Sensor Suite": true
             }
         },
         "hiddenTraceKeys": {
             "vfpga_reg_CR_CTRL": false,
             "vfpga_reg_SR_STATUS": false,
-            "vfpga_reg_SENSOR_RAW": false,
+            "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
             "vfpga_reg_THRUST_CMD_Y": false,
             "vfpga_reg_THRUST_CMD_Z": false,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
-            "vfpga_reg_WATCHDOG_KICK": false,
+            "vfpga_reg_WATCHDOG_KICK": true,
             "vfpga_reg_CHAOS_FAULT_INJ": false,
             "vfpga_reg_WHEEL_TORQUE_CMD": false,
             "vfpga_reg_POS_X_L": true,
@@ -225,12 +219,12 @@
             "vfpga_reg_XT_ERR_H": true,
             "vfpga_reg_WHEEL_RPM_L": true,
             "vfpga_reg_WHEEL_RPM_H": true,
-            "vfpga_reg_FDIR_MODE": true,
-            "vfpga_reg_STAGE_ID": true,
-            "vfpga_reg_OFFICIAL_SCORE": true,
-            "vfpga_reg_PASSED_GATES": true,
-            "vfpga_reg_MISSION_STATUS": true,
-            "vfpga_reg_TOTAL_GATES": true,
+            "vfpga_reg_FDIR_MODE": false,
+            "vfpga_reg_STAGE_ID": false,
+            "vfpga_reg_OFFICIAL_SCORE": false,
+            "vfpga_reg_PASSED_GATES": false,
+            "vfpga_reg_MISSION_STATUS": false,
+            "vfpga_reg_TOTAL_GATES": false,
             "vfpga_reg_TORQUE_X_CMD": false,
             "vfpga_reg_TORQUE_Y_CMD": false,
             "vfpga_reg_WHEEL_TORQUE_X": false,
@@ -318,23 +312,7 @@
             "vfpga_reg_EVENT_STR_12": true,
             "vfpga_reg_EVENT_STR_13": true,
             "vfpga_reg_EVENT_STR_14": true,
-            "vfpga_reg_EVENT_STR_15": true,
-            "vfpga_reg_DEBRIS_AZIM_L": true,
-            "vfpga_reg_DEBRIS_AZIM_H": true,
-            "vfpga_reg_DEBRIS_ELEV_L": true,
-            "vfpga_reg_DEBRIS_ELEV_H": true,
-            "vfpga_reg_DEBRIS_SPWN_X_L": true,
-            "vfpga_reg_DEBRIS_SPWN_X_H": true,
-            "vfpga_reg_DEBRIS_SPWN_Y_L": true,
-            "vfpga_reg_DEBRIS_SPWN_Y_H": true,
-            "vfpga_reg_DEBRIS_SPWN_Z_L": true,
-            "vfpga_reg_DEBRIS_SPWN_Z_H": true,
-            "vfpga_reg_DEBRIS_IMP_X_L": true,
-            "vfpga_reg_DEBRIS_IMP_X_H": true,
-            "vfpga_reg_DEBRIS_IMP_Y_L": true,
-            "vfpga_reg_DEBRIS_IMP_Y_H": true,
-            "vfpga_reg_DEBRIS_IMP_Z_L": true,
-            "vfpga_reg_DEBRIS_IMP_Z_H": true
+            "vfpga_reg_EVENT_STR_15": true
         }
     }
 }

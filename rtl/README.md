@@ -13,8 +13,8 @@
 ```mermaid
 graph TD
     subgraph AXI_CORE["space_guidance_top.v (AXI4-Lite IP Core)"]
-        AXI_SLV["AXI4-Lite スレーブ・インターフェース<br/>(32bit データ / 6bit アドレス / ハンドシェイク)"]
-        REGS["制御・テレメトリ・指令レジスタ群<br/>(CR_CTRL, THRUST_X/Y/Z, TORQUE, RW, LIMIT, WDG)"]
+        AXI_SLV["AXI4-Lite スレーブ・インターフェース<br/>(32bit データ / 8bit アドレス 0x00〜0x9C / ILA peek ポート)"]
+        REGS["制御・コマンド・生センサレジスタ群 (計40本)<br/>(CR_CTRL, THRUST/TORQUE/RW各3軸, RCS_PULSE_MASK, IMU/STAR/RANGE等)"]
     end
 
     subgraph DSP_CORE["line_sensor_filter.v"]
@@ -25,14 +25,14 @@ graph TD
 
     subgraph SAFETY_CORE["safety_interlock.v"]
         WDG["ハードウェア・ウォッチドッグタイマ<br/>(10ms @ 100MHz カウンタ)"]
-        SEU["5軸独立 パリティ監視器<br/>(宇宙線 SEU 自発的ビット反転検知)"]
-        CLAMP["両極性 Q16.16 安全推力リミッター<br/>(上限クランプ ＆ E-STOP 時 1クロック全遮断)"]
+        SEU["10-bit 独立 パリティ監視器<br/>(9軸コマンド + 12ch RCSマスク SEU検知)"]
+        CLAMP["9軸両極性 Q16.16 安全リミッター<br/>(上限クランプ ＆ E-STOP 時 1クロック全遮断)"]
     end
 
     subgraph ACTUATOR_CORE["rcs_thruster_pwm.v"]
         Q16_DUTY["Q16.16 ➔ 8bit PWM デューティ変換器"]
         FULL_BURN["デューティ比 100% 連続出力ロジック<br/>(ドロップアウト防止)"]
-        NOZZLE_MIX["8ノズル推力配分ミキサー<br/>(Thruster Allocation)"]
+        NOZZLE_MIX["32ch 推進・姿勢・直接パルス PWM ミキサー<br/>(thruster_pwm_o[31:0])"]
     end
 
     AXI_SLV <--> REGS
@@ -50,31 +50,47 @@ graph TD
 
 | モジュール名 | ファイル名 | 規模 | 主な機能と責務 |
 | :--- | :--- | :---: | :--- |
-| **Top-Level IP Core** | [`space_guidance_top.v`](./space_guidance_top.v) | ~240行 | AXI4-Lite スレーブバスIF、レジスタデコード、サブモジュール統合、割込（IRQ）生成 |
-| **Sensor DSP Filter** | [`line_sensor_filter.v`](./line_sensor_filter.v) | ~55行 | 8ch ADC 信号処理、太陽光グレア飽和検知、Q16.16 センサ重心リアルタイム計算 |
-| **Safety Interlock** | [`safety_interlock.v`](./safety_interlock.v) | ~120行 | ウォッチドッグタイマ、5軸独立 SEU パリティ監視、安全推力クランプ、E-STOP 遮断 |
-| **Thruster PWM Mixer** | [`rcs_thruster_pwm.v`](./rcs_thruster_pwm.v) | ~75行 | 符号付き Q16.16 から 8bit PWM への変換、デューティ比 100% 連続出力回路、8 ノズル推力配分 |
+| **Top-Level IP Core** | [`space_guidance_top.v`](./space_guidance_top.v) | ~406行 | 8-bit AXI4-Lite スレーブバスIF (40レジスタ `0x00`〜`0x9C`)、外部センサ入力多重化、組み合わせ参照ポート (`reg_peek_addr_i`/`reg_peek_data_o`)、IRQ生成 |
+| **Sensor DSP Filter** | [`line_sensor_filter.v`](./line_sensor_filter.v) | ~56行 | 8ch ADC 信号処理、太陽光グレア飽和検知、Q16.16 センサ重心リアルタイム計算 |
+| **Safety Interlock** | [`safety_interlock.v`](./safety_interlock.v) | ~149行 | ウォッチドッグタイマ、10-bit 独立 SEU パリティ監視、9軸安全クランプ + 12ch パルス遮断、`fault_clear_i` 復帰 |
+| **Thruster PWM Mixer** | [`rcs_thruster_pwm.v`](./rcs_thruster_pwm.v) | ~90行 | 符号付き Q16.16 から 8-bit PWM への変換、デューティ比 100% 連続出力、32ch 推進・直接パルス出力 (`thruster_pwm_o[31:0]`) |
 
 ---
 
-## 3. レジスタマップ (Memory-Mapped I/O)
+## 3. レジスタマップ (Unified AXI4-Lite MMIO: `0x00` 〜 `0x9C` / 40レジスタ)
 
-AXI4-Lite バスからアクセス可能なレジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠）。
+AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 ステージ共通レジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠）。
 
 | オフセット | レジスタ名 | アクセス | 型 / 形式 | 説明 |
 | :---: | :--- | :---: | :---: | :--- |
-| `0x00` | **`CR_CTRL`** | R/W | `uint32` | 制御レジスタ<br>・Bit 0: `SYSTEM_ENABLE` (1 で回路動作有効化)<br>・Bit 1: `MANUAL_ESTOP` (1 で手動緊急停止)<br>・Bit 3: `ENGAGE_MISSION` (ミッションタイマー開始フラグ) |
-| `0x04` | **`SR_STATUS`** | R | `uint32` | ステータスレジスタ<br>・Bit 0: `SYSTEM_ENABLE_STATUS`<br>・Bit 1: `ESTOP_TRIPPED` (非常停止発動中)<br>・Bit 2: `SEU_ALERT` (宇宙線ビット反転検知)<br>・Bit 3: `WDG_TIMEOUT` (ウォッチドッグ満了) |
+| `0x00` | **`CR_CTRL`** | R/W | `uint32` | 制御レジスタ<br>・Bit 0: `SYSTEM_ENABLE` (1 で回路動作有効化)<br>・Bit 1: `MANUAL_ESTOP` (1 で手動緊急停止)<br>・Bit 2: `FAULT_CLEAR` (1書込みで E-STOP/SEU ラッチクリア・自己クリア)<br>・Bit 3: `ENGAGE_MISSION` (ミッション開始フラグ) |
+| `0x04` | **`SR_STATUS`** | R | `uint32` | ステータスレジスタ<br>・Bit 0: `SYSTEM_ENABLE_STATUS`<br>・Bit 1: `ESTOP_TRIPPED` (非常停止発動中)<br>・Bit 2: `SEU_ALERT` (宇宙線ビット反転検知)<br>・Bit 3: `WDG_TIMEOUT` (ウォッチドッグ満了)<br>・Bit 4: `SENSOR_SATURATED` (太陽光等センサ飽和検知) |
 | `0x08` | **`SENSOR_RAW`** | R | `uint32` | 8ch 光学ラインセンサ ADC 生値（各 4-bit $\times$ 8チャンネル） |
-| `0x0C` | **`SENSOR_EDGE`** | R | `int32` (Q16.16) | センサ重心位置（$-3.5 \sim +3.5$ ピッチ単位、中央が `0.0`） |
-| `0x10` | **`THRUST_CMD_X`**| R/W | `int32` (Q16.16) | X軸主推力指令値（$-1.0 \sim +1.0$、前進/後進） |
-| `0x14` | **`THRUST_CMD_Y`**| R/W | `int32` (Q16.16) | Y軸横移動推力指令値（$-1.0 \sim +1.0$、左舷/右舷） |
-| `0x18` | **`THRUST_CMD_Z`**| R/W | `int32` (Q16.16) | Z軸垂直推力指令値（$-1.0 \sim +1.0$、ダウンフォース/上昇） |
-| `0x1C` | **`TORQUE_CMD`**  | R/W | `int32` (Q16.16) | RCS 旋回トルク指令値（$-1.0 \sim +1.0$、ヨー軸回転） |
-| `0x20` | **`SAFETY_LIMIT`**| R/W | `uint32` (Q16.16)| ハードウェア安全限界値（各軸の最大許容絶対値、デフォルト `1.0`） |
-| `0x24` | **`WATCHDOG_KICK`**| W | ストローブ | ウォッチドッグタイマリセット（書き込み時にカウンタを初期値へリロード） |
-| `0x28` | **`CHAOS_FAULT_INJ`**| R/W | `uint32` | カオス障害注入レジスタ<br>・Bit 0: `CHAOS_SEU_INJECT` (1 で SEU アラート擬似トリップ) |
-| `0x2C` | **`WHEEL_TORQUE_CMD`**| R/W | `int32` (Q16.16)| リアクションホイール（電気駆動）目標トルク指令値 |
+| `0x0C` | **`SENSOR_EDGE`** | R | `int32` (Q16.16) | センサ重心位置（内部 DSP 出力または外部高精度 QPD/エッジ入力を切替） |
+| `0x10` | **`THRUST_CMD_X`**| R/W | `int32` (Q16.16) | X軸主推力指令値（読出し時はインターロック・クランプ後を返却） |
+| `0x14` | **`THRUST_CMD_Y`**| R/W | `int32` (Q16.16) | Y軸横移動推力指令値（同上） |
+| `0x18` | **`THRUST_CMD_Z`**| R/W | `int32` (Q16.16) | Z軸垂直推力指令値（同上） |
+| `0x1C` | **`TORQUE_CMD`**  | R/W | `int32` (Q16.16) | RCS 旋回トルク指令値（Yaw軸、同上） |
+| `0x20` | **`SAFETY_LIMIT`**| R/W | `uint32` (Q16.16)| ハードウェア安全限界値（リセット初期値 `0x0001_0000` = `1.0` Q16.16） |
+| `0x24` | **`WATCHDOG_KICK`**| WO | ストローブ | ウォッチドッグタイマリセット（書込み時にパルス生成、読出しは `0`） |
+| `0x28` | **`CHAOS_FAULT_INJ`**| R/W | `uint32` | カオス障害注入制御（Bit 0: `CHAOS_SEU_INJECT` 等） |
+| `0x2C` | **`WHEEL_TORQUE_CMD`**| R/W | `int32` (Q16.16)| リアクションホイール Z軸（Yaw）目標トルク指令値 |
+| `0x30` | **`TORQUE_CMD_X`** | R/W | `int32` (Q16.16) | 拡張 6-DoF: RCS ロールトルク指令値 |
+| `0x34` | **`TORQUE_CMD_Y`** | R/W | `int32` (Q16.16) | 拡張 6-DoF: RCS ピッチトルク指令値 |
+| `0x38` | **`WHEEL_TORQUE_X`** | R/W | `int32` (Q16.16) | 拡張 6-DoF: リアクションホイール X軸トルク指令値 |
+| `0x3C` | **`WHEEL_TORQUE_Y`** | R/W | `int32` (Q16.16) | 拡張 6-DoF: リアクションホイール Y軸トルク指令値 |
+| `0x40` | **`RCS_PULSE_MASK`** | R/W | `uint32` (`[11:0]`) | 12ch RCS スラスタ直接パルス噴射マスク（安全インターロック連動） |
+| `0x44` | **`ACTUATOR_MODE`** | R/W | `uint32` | アクチュエータ動作モード / スキャン制御指令 |
+| `0x48`〜`0x4C` | **`HW_TIMESTAMP_LO/HI`** | R | `uint64` (2x32b) | 外部プラント／ハードウェア同期マイクロ秒カウンタ |
+| `0x50`〜`0x58` | **`IMU_GYRO_X/Y/Z`** | R | `int32` (Q16.16) | 3軸ジャイロ角速度生データ ($\text{rad/s}$) |
+| `0x5C`〜`0x64` | **`IMU_ACCEL_X/Y/Z`** | R | `int32` (Q16.16) | 3軸加速度計生データ ($\text{m/s}^2$) |
+| `0x68`〜`0x70` | **`STAR_ROLL/PITCH/YAW`** | R | `int32` (Q16.16) | スタートラッカー姿勢角（Roll / Pitch / Yaw $\text{rad}$) |
+| `0x74`〜`0x7C` | **`RANGE_X/Y/Z`** | R | `int32` (Q16.16) | レンジファインダ・相対座標生測定値 |
+| `0x80`〜`0x88` | **`RW_TACH_X/Y/Z`** | R | `int32` (Q16.16) | 3軸リアクションホイール回転数タコメータ（RPM） |
+| `0x8C` | **`TANK_FUEL_Q16`** | R | `uint32` (Q16.16) | 推進剤残量生センサ値 |
+| `0x90` | **`LOAD_CELL_Q16`** | R | `int32` (Q16.16) | ロードセル / ケーブル張力生センサ値 |
+| `0x94`〜`0x98` | **`AUX_SENSOR_0/1`** | R | `int32` (Q16.16) | ステージ別補助生センサ入力（曲率ヒント、ターゲット角速度等） |
+| `0x9C` | **`HW_CAP_INFO`** | R | `uint32` | IP識別情報（`{16'h5347 ('SG'), 8'h02, stage_profile_i}`） |
 
 ---
 
@@ -82,20 +98,23 @@ AXI4-Lite バスからアクセス可能なレジスタ一覧です（ベース�
 
 ### ① 宇宙放射線（SEU: Single Event Upset）のハードウェアパリティ監視
 宇宙環境では高エネルギー宇宙線により、レジスタのフリップフロップが突然反転する「SEU（ソフトエラー）」が発生します。
-* **独立 5-bit パリティ（`stored_parity`）**:
+* **独立 10-bit パリティ（`stored_parity`）**:
   一般的な全体排他的論理和（XOR）では、偶数個のビットが同時に化けた際にキャンセルされて見落とすリスクがあります。
-  本回路では、5軸のアクチュエータ指令（Wheel Torque, Z, Yaw Torque, Y, X）それぞれに対して独立した 1-bit パリティを割り当てています：
+  本回路では、9 軸の推力・トルク指令と 12ch `RCS_PULSE_MASK` の計 10 チャンネルそれぞれに対して独立した 1-bit パリティを割り当てています：
   ```verilog
-  wire [4:0] current_parity = {^wheel_torque_cmd_i, ^thrust_z_cmd_i, ^torque_cmd_i, ^thrust_y_cmd_i, ^thrust_x_cmd_i};
+  wire [9:0] current_parity = {
+      ^rcs_pulse_mask_i, ^wheel_torque_y_cmd_i, ^wheel_torque_x_cmd_i, ^wheel_torque_z_cmd_i,
+      ^torque_y_cmd_i, ^torque_x_cmd_i, ^thrust_z_cmd_i, ^torque_z_cmd_i, ^thrust_y_cmd_i, ^thrust_x_cmd_i
+  };
   ```
 * **自発的ビット反転のトラップ**:
   CPU による書き込みストローブ（`command_write_strobe_i`）がないタイミングで `current_parity != stored_parity` を検知した場合、ハードウェアが自律的に `seu_alert_o` をアサートし、即座にフェイルセーフへ遷移します。
 
 ### ② ハードウェア安全リミッター ＆ E-STOP（フェイルセーフ）
 * **絶対値超過のリアルタイムクランプ**:
-  ソフトウェアのゲイン発散やバグにより指令値が `safety_limit_i` を超えた場合、ハードウェア側で符号判定を行い、許容最大値（$\pm \text{safety\_limit}$）へ自動クリッピングします。
+  ソフトウェアのゲイン発散やバグにより指令値が `safety_limit_i` を超えた場合、ハードウェア側で符号判定を行い、全 9 軸の指令値を許容最大値（$\pm \text{safety\_limit}$）へ自動クリッピングします。
 * **1クロック即時全遮断**:
-  `manual_estop_i`、`wdg_timeout_o`、`seu_alert_o` のいずれかがトリップした場合、全アクチュエータ出力（X, Y, Z, Torque, Wheel）を 1 サイクルで強制ゼロ（`32'd0`）へ遮断し、推力暴走を物理的に阻止します。
+  `manual_estop_i`、`wdg_timeout_o`、`seu_alert_o` のいずれかがトリップした場合、全 9 軸アクチュエータ出力および 12ch `safe_rcs_pulse_mask_o` を 1 サイクルで強制ゼロへ遮断し、推力暴走を物理的に阻止します（復帰時は `CR_CTRL[2]` `FAULT_CLEAR` ストローブで解除可能）。
 
 ### ③ デューティ比 100% 連続出力 PWM（ドロップアウト防止）
 一般的な 8-bit カウンタ比較型 PWM（`duty > counter`）では、最大値 `255 (0xFF)` を設定してもカウンタが `255` に達した瞬間に 1 サイクルだけ `0` に落ちる「ドロップアウト（$255/256 \approx 99.6\%$）」が発生します。
@@ -156,7 +175,7 @@ graph TD
 
 | 機能カテゴリ | 本 IP コアの実装状況 | 実宇宙機（フライトモデル）展開時の要件 / オミット理由 |
 | :--- | :---: | :--- |
-| **スラスター電磁弁 PWM 駆動** | **◎ 完全実装** | `thruster_pwm_o[7:0]` から実機の FET パワエレ基板へ直結してガスバルブを開閉可能。 |
+| **スラスター電磁弁 PWM 駆動** | **◎ 完全実装** | `thruster_pwm_o[31:0]`（32ch 連続・最小インパルス PWM）から実機の FET パワエレ基板へ直結してガスバルブを開閉可能。 |
 | **安全インターロック & E-STOP** | **◎ 完全実装** | ウォッチドッグ満了時や SEU 発生時に 1 クロックで推力を強制全閉にする実機安全回路。 |
 | **宇宙線 SEU パリティ監視** | **◎ 完全実装** | レジスタの自発的ビット反転（ソフトエラー）を自律検知してアラートをトリップ。 |
 | **光学センサ重心 DSP** | **◎ 完全実装** | 8ch ADC から Q16.16 固定小数点除算によりリアルタイムに重心を算出。 |

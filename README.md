@@ -23,7 +23,7 @@
 > 
 > 楽しみ方は自由です。もちろん、本格的にゲームとしてやり込みたい人は、ここに書いてある技術情報を元にご自身の持てる工学知識をフル活用して高得点を狙うのも大いにありです！
 
-従来の地上型ロボットが「車輪の機械的摩擦」と「目視リアルタイム操舵」に依存していたのに対し、本プラグインでは **「微小重力・完全無摩擦（Zero Friction）」の宇宙物理空間** を舞台とします。プレイヤーはゲームパッドでのアクション操作ではなく、**「FPGA RTL による超高速ハードウェア安全回路・PWM制御」** と **「Python (ROS 2 `rclpy`) による自律誘導アルゴリズム・FDIR（障害検知・隔離・回復）」** を設計・チューニングし、3Dサイバーワイヤーフレーム画面で宇宙探査機の自律航行を観戦・評価します。
+従来の地上型ロボットが「車輪の機械的摩擦」と「目視リアルタイム操舵」に依存していたのに対し、本プラグインでは **「微小重力・完全無摩擦（Zero Friction）」の宇宙物理空間** を舞台とします。プレイヤーはゲームパッドでのアクション操作ではなく、**「FPGA RTL による超高速ハードウェア安全回路・32ch PWM 制御」** と **「Python (`pilot.py`) ＋ゼロ依存 Rust 製アビオニクスライブラリ (`sg_avionics` / `/dev/uio0` 直接操作) による自律誘導アルゴリズム・FDIR（障害検知・隔離・回復）」** を設計・チューニングし、3Dサイバーワイヤーフレーム画面で宇宙探査機の自律航行を観戦・評価します。
 
 ---
 
@@ -39,13 +39,13 @@ graph LR
     Stage4 --> Stage5["Stage EX: パニックコントロール<br/>(3軸激突タンブル + 12基スラスタ欠損・自律復旧)"]
 ```
 
-| ステージ | ミッション名 | 難易度 | 物理環境と主要課題 | ハードウェア (RTL) | ソフトウェア (Python) | 専用ドキュメント |
+| ステージ | ミッション名 | 難易度 | 物理環境と主要課題 | ハードウェア (RTL) | ソフトウェア (PS: Python / Rust) | 専用ドキュメント |
 | :--- | :--- | :---: | :--- | :--- | :--- | :---: |
-| **Stage 1** | **小惑星パイプライン巡回**<br>(Asteroid Pipeline Inspector) | Level 1<br>(入門) | **2D微小重力・無摩擦**<br>小惑星表面50m S字誘導レール | 光センサ重心演算回路<br>(`line_sensor_filter.v`)、<br>ウォッチドッグ安全遮断 | PDライン追従誘導、<br>リアクションホイール脱飽和、<br>9ゲート通過航法 | [詳細ガイド](scenario/01_asteroid_pipeline/README.md) |
-| **Stage 2** | **宇宙テザークライマー**<br>(Orbital Tether Climber) | Level 2<br>(初中級) | **1D直線運動＋弾性弦振動**<br>軌道エレベータ超長大テザー | 高速光学マークカウンタ、<br>共振周波数遮断ノッチフィルタ | ケーブル断裂防止 S字加減速、<br>共振抑制フィードフォワード | [詳細ガイド](scenario/02_tether_climber/README.md) |
-| **Stage 3** | **ISSトラスレール点検機**<br>(ISS Truss Inspector) | Level 3<br>(中上級) | **3D立体曲面レール軌道**<br>急カーブ遠心力と反作用連成 | 3軸 IMU 慣性積分器、<br>電磁グリッパー把持力FBラッチ | 3次元レール曲率適応速度計画、<br>4箇所点検把持シーケンス | [詳細ガイド](scenario/03_iss_truss/README.md) |
-| **Stage 4** | **深宇宙光レーザードッキング**<br>(Optical Laser Docking) | Level 4<br>(エキスパート) | **6-DoF 完全摩擦ゼロ**<br>初期360度ランダム方位、<br>遠心力自転ステーション同期 | 4分割フォトダイオード(QPD)光軸、<br>最小インパルス PWM RCS | 360度正対＆自転同期 FSM、<br>6自由度 LOS 光軸進入整定 | [詳細ガイド](scenario/04_laser_docking/README.md) |
-| **Stage EX**<br>*(最新)* | **パニックコントロール**<br>(Panic Control: Debris Recovery) | Level 5<br>(最難関 / Extra) | **3軸高速タンブリング＋12基スラスタ欠損**<br>スペースデブリ直撃、角速度140°/s、燃料自然漏洩 | 12ch RCS パルス変調、<br>3軸リアクションホイール、<br>カオスインジェクション | 3軸レートダンピング(デタンブル)、<br>12基オンラインSysID(損傷同定)、<br>非対称推力配分 & 3D脱出 | [詳細ガイド](scenario/05_panic_control/README.md) |
+| **Stage 1** | **小惑星パイプライン巡回**<br>(Asteroid Pipeline Inspector) | Level 1<br>(入門) | **2D微小重力・無摩擦**<br>小惑星表面50m S字誘導レール | 光センサ重心演算回路<br>(`line_sensor_filter.v`)、<br>9+12ch 安全遮断・WDT | PDライン追従誘導、<br>リアクションホイール脱飽和、<br>9ゲート通過航法 | [詳細ガイド](scenario/01_asteroid_pipeline/README.md) |
+| **Stage 2** | **宇宙テザークライマー**<br>(Orbital Tether Climber) | Level 2<br>(初中級) | **1D直線運動＋弾性弦振動**<br>軌道エレベータ超長大テザー | 共通安全インターロック & 32ch PWM<br>(`space_guidance_top.v`)、<br>`HW_TIMESTAMP` 時刻同期 | ケーブル断裂防止 S字加減速、<br>弾性振動抑制制御 | [詳細ガイド](scenario/02_tether_climber/README.md) |
+| **Stage 3** | **ISSトラスレール点検機**<br>(ISS Truss Inspector) | Level 3<br>(中上級) | **3D立体曲面レール軌道**<br>急カーブ遠心力と反作用連成 | 共通 40レジスタ MMIO IP コア<br>(`0x00`–`0x9C`)、<br>3軸 IMU・張力センサ入力 | 3次元レール曲率適応速度計画、<br>4箇所点検スキャン・把持制御 | [詳細ガイド](scenario/03_iss_truss/README.md) |
+| **Stage 4** | **深宇宙光レーザードッキング**<br>(Optical Laser Docking) | Level 4<br>(エキスパート) | **6-DoF 完全摩擦ゼロ**<br>初期360度ランダム方位、<br>遠心力自転ステーション同期 | QPD偏差出力・32ch 最小インパルス<br>PWM RCS (`rcs_thruster_pwm.v`)、<br>WDT・E-STOP 自動保護 | 360度正対＆自転同期 FSM、<br>6自由度 LOS 光軸進入整定 | [詳細ガイド](scenario/04_laser_docking/README.md) |
+| **Stage EX**<br>*(最新)* | **パニックコントロール**<br>(Panic Control: Debris Recovery) | Level 5<br>(最難関 / Extra) | **3軸高速タンブリング＋12基スラスタ欠損**<br>スペースデブリ直撃、角速度140°/s、燃料自然漏洩 | 12ch RCS パルス遮断マスク、<br>3軸リアクションホイール安全クランプ、<br>10-bit 動的 SEU パリティ監視 | 3軸デタンブル制動、<br>IMU 角加速度応答による12基SysID、<br>非対称推力配分 & 3D脱出 | [詳細ガイド](scenario/05_panic_control/README.md) |
 
 ### 2.1 最新リリース：Stage EX「パニックコントロール」自律復旧シーケンス
 
@@ -55,9 +55,9 @@ graph LR
 
 ```mermaid
 graph LR
-    P0["<b>Phase 0: 衝突・検知</b><br/>(T = 0〜4.5s)<br/>デブリ直撃 / 高速スピン<br/>初期回転レート同定"]
-    --> P1["<b>Phase 1: 3軸デタンブル</b><br/>(Rate Damping)<br/>ホイール最大逆トルク<br/>角速度ノルム整定 (+3,000pt)"]
-    --> P2["<b>Phase 2: SysID同定</b><br/>(Online SysID)<br/>12基パルス噴射<br/>破損ノズル特定・隔離"]
+    P0["<b>Phase 0: 衝突・検知</b><br/>(T = 0.6s デブリ直撃)<br/>高速スピン発生<br/>IMU 初期回転レート同定"]
+    --> P1["<b>Phase 1: 3軸デタンブル</b><br/>(Rate Damping / T ≥ 1.5s判定)<br/>ホイール最大逆トルク<br/>角速度ノルム整定 (最大+3,000pt)"]
+    --> P2["<b>Phase 2: SysID同定</b><br/>(Online SysID)<br/>12基パルス噴射<br/>IMU応答から破損ノズル特定"]
     --> P3["<b>Phase 3: 6-DoF脱出</b><br/>(Control Allocation)<br/>非対称推力最適配分<br/>安全ゲート突入 (+2,500pt)"]
 
     style P0 fill:#450a0a,stroke:#f87171,stroke-width:2px,color:#fff
@@ -68,249 +68,170 @@ graph LR
 
 | フェーズ | 主要ミッション内容 | 制御アクチュエータ | 達成判定 / スコアボーナス |
 | :--- | :--- | :--- | :--- |
-| **Phase 0**<br>(0 〜 4.5s) | **衝突事態検知 & プロローグ**<br>・デブリ直撃による 3軸激突タンブル ($|\vec{\omega}| \approx 2.5\text{ rad/s}$)<br>・ノズル物理破損（1〜2基）＆燃料微小リーク発生 | なし（センサ同定期間） | センササンプリング & 初期姿勢同定 |
-| **Phase 1** | **3軸緊急デタンブル (Rate Damping)**<br>・3軸リアクションホイール最大逆トルク制動（燃料消費ゼロ）<br>・健全 RCS スラスタによるレートダンピング逆噴射 | 3軸リアクションホイール<br>＋ 生存 RCS スラスタ | 全軸角速度ノルム $|\vec{\omega}| < 0.05\text{ rad/s}$ を 0.5s 保持<br>制動完了ボーナス (**+3,000 pts**) |
-| **Phase 2** | **12ch オンライン同定 (Online SysID)**<br>・全12基のスラスタを順次 30ms 微小パルス噴射<br>・IMU 角加速度応答 $\Delta\omega$ の有無から破損ノズル特定 | 12基 RCS パルス噴射 | 破損ノズル自動隔離<br>健全スラスタ配列の確定 |
+| **Phase 0**<br>(T = 0.6s 衝突) | **衝突事態検知 & プロローグ**<br>・デブリ直撃による 3軸激突タンブル ($|\vec{\omega}| > 1.0\text{ rad/s}$、最大 $\approx 2.5\text{ rad/s}$)<br>・ノズル物理破損（1〜2基）＆燃料微小リーク発生 | なし（センサ同定期間） | IMU による衝撃検知 & 初期回転レート同定 |
+| **Phase 1**<br>($T \ge 1.5\text{s}$ 以降) | **3軸緊急デタンブル (Rate Damping)**<br>・3軸リアクションホイール最大逆トルク制動（燃料消費ゼロ）<br>・健全 RCS スラスタによるレートダンピング逆噴射 | 3軸リアクションホイール<br>＋ 生存 RCS スラスタ | 全軸角速度ノルム $|\vec{\omega}| < 0.05\text{ rad/s}$ を 0.5s 保持<br>時間連動ボーナス $\max(0, (15.0 - t) \times 200)$ (最大 **+3,000 pts**) |
+| **Phase 2** | **12ch オンライン同定 (Online SysID)**<br>・全12基のスラスタを順次微小パルス噴射（`RCS_PULSE_MASK`＋`HW_TIMESTAMP` 同期）<br>・MMIO に健全性正解値を持たない完全ブラインド環境で IMU 角加速度応答 $\Delta\omega$ から破損ノズルを特定 | 12基 RCS パルス噴射 | 破損ノズル自動隔離<br>健全スラスタ配列の確定 |
 | **Phase 3** | **制御配分 & 6-DoF 安全圏脱出 (Control Allocation)**<br>・生存ノズルのみで不要トルク相殺しつつ $+X$ 前進推力を合成<br>・10個の浮遊デブリ群を回避しながら目標グリーンゲート突入 | 生存 RCS スラスタ統合配分<br>＋ リアクションホイール | 目標安全ゲート ($X \ge 35\text{m}$) 到達<br>脱出時中心軸精度ボーナス (最大 **+2,500 pts**) |
 
 ---
 
-## 3. アーキテクチャと Sim-to-Real (Zynq-7000 / Kria 適合性)
+## 3. アーキテクチャと Sim-to-Real (Plant-in-the-Loop / Zynq・Kria 適合性)
 
 ### 技術スタック・責務分担アーキテクチャ全体図 (Full Technology Stack)
 
-SpaceGuidance-FBB では、ベースプラットフォームである **FPGA-BoardlessBench (F-BB)** の基盤機能と、競技プラグインである **SpaceGuidance-FBB (SG-FBB)** の実装機能が明確に疎結合化されています。下図では、各コンポーネントの担当領域を目印（バッジ）および色分けで示しています。
+SpaceGuidance-FBB では、ベースプラットフォームである **FPGA-BoardlessBench (F-BB)** の基盤機能と、競技プラグインである **SpaceGuidance-FBB (SG-FBB)** の実装機能が明確に疎結合化されています。また、**PS（操縦・航法）⇄ PL（Verilator RTL / FPGA 実機）⇄ 外部物理プラント（宇宙力学＋公式審判）** の 3 層構造を採用し、`pilot.py` からハードウェアへのアクセス経路を `/dev/uio0`（AXI4-Lite 40レジスタ）のみに厳格制限しています。
 
 ```mermaid
 flowchart TB
     %% 凡例 (Legend)
     subgraph LEGEND["凡例 / 責務分担 (Responsibility Separation)"]
         direction LR
-        LEG_FBB["[F-BB] ホスト基盤プラットフォーム<br/>(シミュレーション環境・通信バス・基盤UI)"]:::fbb
-        LEG_SG["[SG-FBB] 宇宙探査プラグイン<br/>(3D描画・物理力学・公式審判・RTL回路・自律誘導)"]:::sg
+        LEG_FBB["[F-BB] ホスト基盤プラットフォーム<br/>(C-Shim・Verilator橋渡し・Webダッシュボード)"]:::fbb
+        LEG_SG["[SG-FBB] 宇宙探査プラグイン<br/>(PSアビオニクス・PL Verilog IP・宇宙物理・3D表示)"]:::sg
     end
 
-    subgraph UI["1. Web Cockpit & Visualization Layer (ブラウザ・表示系)"]
-        DASH["[F-BB] Web Dashboard ホスト<br/>(DPPA 動的ペインローダー / React レイアウト)"]:::fbb
-        ORBIT["[SG-FBB] 3D Cyber Orbit Viewer<br/>(Three.js ワイヤーフレーム 3D エンジン)"]:::sg
-        FDIR_UI["[SG-FBB] Official Referee Scorecard<br/>(公式スコア・ランクバッジ・審判イベント)"]:::sg
-        TLM_UI["[SG-FBB] Telemetry & C&W Gauges<br/>(計器盤・レッドアラート警報灯)"]:::sg
+    subgraph PS["1. PS (Processing System): Python & Zero-Dep Rust"]
+        PILOT["[SG-FBB] Autopilot Scripts (pilot.py)<br/>(PD誘導・S字加減速・12ch SysID・制御配分)"]:::sg
+        PY_WRAP["[SG-FBB] Python ctypes ラッパー<br/>(ros2/nodes/sg_avionics.py: SgAvionics / SgNavState)"]:::sg
+        RUST_LIB["[SG-FBB] ゼロ依存 Rust ライブラリ (avionics_rs)<br/>(libsg_avionics.so / 外部クレート依存ゼロ・デッドレコニング航法)"]:::sg
+        PILOT --> PY_WRAP --> RUST_LIB
     end
 
-    subgraph SW["2. Autopilot & Guidance Layer (Python / 操縦・自律誘導系)"]
-        PILOT["[SG-FBB] Autopilot Scripts (pilot.py)<br/>(PD誘導・S字ジャーク制限・6-DoF 視線誘導)"]:::sg
-        FDIR_SW["[SG-FBB] FDIR & 自律縮退復旧<br/>(センサ喪失推測航法・SEU検出・安全モード)"]:::sg
-        DESAT["[SG-FBB] 脱飽和マネージャー<br/>(リアクションホイール角運動量アンローディング)"]:::sg
-        ROS2["[SG-FBB] ハードウェアクライアント<br/>(guidance_controller.py / SpaceGuidanceHardware)"]:::sg
+    subgraph PL["2. PL (Programmable Logic): Verilator RTL / AMD Zynq FPGA"]
+        UIO["[F-BB] Linux UIO / C-Shim (libfpgashim.c)<br/>(/dev/uio0 -> /tmp/vfpga_reg 透過MMIO)"]:::fbb
+        TOP["[SG-FBB] AXI4-Lite Top IP & 状態ラッパー<br/>(scenario/*/vfpga_top.v + rtl/space_guidance_top.v)"]:::sg
+        FILTER["[SG-FBB] 光学センサ重心フィルタ<br/>(rtl/line_sensor_filter.v)"]:::sg
+        PWM["[SG-FBB] 32ch RCS PWM ジェネレータ<br/>(rtl/rcs_thruster_pwm.v)"]:::sg
+        SAFETY["[SG-FBB] 9+12ch 安全遮断・SEU監視・WDT<br/>(rtl/safety_interlock.v)"]:::sg
+        VSIM["[F-BB] vfpga_sim (Verilator サイクル精度シミュレータ)<br/>(FbbPlantBridge クライアント)"]:::fbb
+        UIO <-->|"AXI4-Lite 40レジスタ (0x00〜0x9C)"| TOP
+        TOP --> FILTER
+        TOP --> PWM
+        TOP --> SAFETY
+        TOP <--> VSIM
     end
 
-    subgraph SIM["3. Physics Simulation & Referee Engine (C++17 / 物理・公式審判)"]
-        PHYS["[SG-FBB] Space Physics Engine (space_physics.cpp)<br/>(100Hz 剛体力学・弾性テザー弦波・3Dレール・6-DoF)"]:::sg
-        REF["[SG-FBB] Official Referee Engine (SSOT)<br/>(一元的なゲート通過・採点・ランク判定)"]:::sg
-        DAEMON["[SG-FBB] Space Guidance Daemon (space_guidance_daemon.cpp)<br/>(100Hz シミュレーションメインループ)"]:::sg
+    subgraph PLANT["3. External World: Aerospace Physics & Referee (C++17)"]
+        SOCK["[F-BB] FbbPlantBridge UNIXソケット<br/>(/tmp/fbb_plant_io.sock / FBP1 v1 / 256clk同期)"]:::fbb
+        P_ENG["[SG-FBB] 宇宙物理プラント (space_physics_plant.cpp)<br/>(6-DoF剛体力学・弾性テザー・カオス衝突・PWM積算)"]:::sg
+        REF["[SG-FBB] OfficialReferee 審判エンジン (SSOT)<br/>(include/official_referee.hpp / 改ざん不可)"]:::sg
+        VSIM <-->|"PWMカウンタ値 / 生センサQ16.16"| SOCK <--> P_ENG
+        P_ENG <--> REF
     end
 
-    subgraph IPC["4. Inter-Process Communication & Data Bus (IPC / データバス)"]
-        HTTP_WS["[F-BB] WebSocket 統合テレメトリバス<br/>(Node.js Express / Socket.IO :8080)"]:::fbb
-        SHM["[F-BB / SG-FBB] POSIX 共有メモリ基盤 (Zero Disk I/O)<br/>(/dev/shm/fbb_space_guidance_shm: 496B MMIO + 6-DoF Seqlock)"]:::sg
+    subgraph UI["4. Web Cockpit & Observability (ブラウザ・観戦系)"]
+        TLM_JSON["[F-BB] 外部観測JSONテレメトリ契約<br/>(/tmp/fbb_scenario_telemetry.json)"]:::fbb
+        DASH["[F-BB] Web Dashboard & WebSocket (:8080)<br/>(DPPA 動的ペインローダー / Waveform Tracer)"]:::fbb
+        PANES["[SG-FBB] 4種専用ペイン (panes/)<br/>(Orbit Viewer / Telemetry & C&W / FDIR Scorecard / Pilot Editor)"]:::sg
+        P_ENG -->|"状態・公式スコア・破損マトリクス出力"| TLM_JSON --> DASH --> PANES
     end
 
-    subgraph HW["5. Hardware & Sim-to-Real Layer (FPGA RTL / ハードウェア防護)"]
-        UIO["[F-BB] Linux UIO サブシステム<br/>(Sim-to-Real 透過ドライバ /dev/uio0)"]:::fbb
-        AXI["[F-BB] AXI4-Lite バス規格<br/>(32-bit MMIO バス相互接続)"]:::fbb
-        TOP["[SG-FBB] AXI4-Lite Top IP<br/>(space_guidance_top.v)"]:::sg
-        FILTER["[SG-FBB] 光学センサ重心フィルタ<br/>(line_sensor_filter.v)"]:::sg
-        PWM["[SG-FBB] RCS 最小インパルス PWM<br/>(rcs_thruster_pwm.v)"]:::sg
-        SAFETY["[SG-FBB] インターロック & WDT<br/>(safety_interlock.v)"]:::sg
-        SIM_HDL["[F-BB] Verilator シミュレータ / AMD Zynq PL 実機<br/>(周期精度 C++ モデル / 実機シリコン)"]:::fbb
-    end
+    RUST_LIB <==>|"/dev/uio0 経由のみ (バイパス完全禁止)"| UIO
 
-    %% Connections
-    UI <-->|"scenario:telemetry (WebSocket)"| HTTP_WS
-    HTTP_WS <-->|"メモリ直読 (Zero Disk I/O)"| SHM
-
-    PILOT --> ROS2
-    FDIR_SW --> ROS2
-    DESAT --> ROS2
-
-    ROS2 <-->|"レジスタ読み出し / 指令書き込み"| SHM
-    DAEMON <-->|"100Hz 双方向更新"| SHM
-
-    PHYS <--> DAEMON
-    REF <--> DAEMON
-
-    SHM <-->|"透過エミュレーション / 実機 UIO"| UIO
-    UIO <-->|"AXI4-Lite バスアクセス"| AXI
-    AXI <--> TOP
-    TOP --> FILTER
-    TOP --> PWM
-    TOP --> SAFETY
-    TOP <--> SIM_HDL
-
-    %% スタイル定義 (Style Definitions)
     classDef fbb fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#f8fafc;
     classDef sg fill:#2e1065,stroke:#c084fc,stroke-width:2px,color:#f8fafc;
 ```
 
+本プラグインのハードウェア（PL 論理）およびソフトウェア（PS CPU）のフットプリントは、AMD Xilinx Zynq-7000 (Z-7010 / Zybo, Cora) や Kria KV260 実機において、**PS・PL ともに同一の `/dev/uio0` AXI4-Lite インターフェースのまま動作する高い Sim-to-Real 適合性**を備えています。
 
-本プラグインのハードウェア（PL論理）およびソフトウェア（PS CPU）のフットプリントは、AMD Xilinx Zynq-7000 (Z-7010 / Zybo, Cora) や Kria KV260 実機において、**1行のコード変更もなしにそのまま動作する設計（100% Sim-to-Real 透明性）** を保証しています。
+### 3.1 統合 Plant-in-the-Loop RTL 設計 (Unified PS / PL / Plant Separation)
 
-```mermaid
-flowchart TB
-    PS["<b>PS (Processing System): Linux + ROS 2 (Python rclpy)</b><br/>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━<br/>・軌道追従・誘導制御アルゴリズム (PD / S字加減速 / 6-DoF LOS 誘導)<br/>・状態遷移管理 (Behavior Tree / 巡回ステートマシン)<br/>・FDIR (障害検知・隔離・回復・推測航法フォールバック)"]
+SpaceGuidance-FBB の現行標準構成は、従来の独立 C++ デーモン（`/dev/shm` 経由）を置き換え、全 5 ステージが **F-BB Verilator RTL シミュレーション + 汎用 `FbbPlantBridge`（UNIX ソケット周期同期）** 上で一貫して実行されます：
 
-    PL["<b>PL (Programmable Logic): Verilog HDL / FPGA IP Core</b><br/>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━<br/>・光学センサ / IMU / QPD フィルタ・エッジ検出回路 (ナノ秒応答)<br/>・ハードウェア・インターロック & ウォッチドッグ (異常時即時スラスタ遮断)<br/>・RCS スラスタ PWM パルスジェネレータ (符号付き Q16.16 デューティ変換)<br/>・SEU パリティ監視 (ハードウェアレジスタ保護 & E-STOP 連動)"]
+1. **PS（Processing System: `pilot.py` ＋ `sg_avionics`）**:
+   * **実装**: ゼロ依存 Rust クレート `avionics_rs`（`Cargo.toml` 依存パッケージ 0 件、`rlib` / `cdylib` 出力）＋ Python `ctypes` ラッパー `ros2/nodes/sg_avionics.py`（`SgAvionics` / `SgNavState`）。
+   * **役割**: `/dev/uio0` の生レジスタ（IMU 角速度・加速度、スター トラッカー、レンジ、光学センサ ADC、推進剤残量、`HW_TIMESTAMP`）のみを読み取り、慣性航法・デッドレコニング推定 (`SgNavState`)、12ch SysID、PD/LOS 誘導を実行して指令値を AXI4-Lite レジスタへ書き込みます。`/dev/shm` や外部 JSON への直接アクセスは行いません。
+   * **将来拡張**: Rust クレート本体 (`avionics_rs`) は Python (`cdylib`) だけでなくネイティブ Rust アプリ (`rlib`) からも同一 ABI で利用できます。
+2. **PL（Programmable Logic: ピュア Verilog HDL IP コア）**:
+   * **実装**: `rtl/space_guidance_top.v`, `rtl/line_sensor_filter.v`, `rtl/rcs_thruster_pwm.v`, `rtl/safety_interlock.v` および各ステージの `scenario/*/vfpga_top.v` / `rtl.f`（詳細仕様は [rtl/README.md](./rtl/README.md) 参照）。
+   * **役割**:
+     * **32ch 連続・最小インパルス PWM 出力**: カウンタ飽和判定により 255/256 のドロップアウトを排除し、最大指令時の 100% 連続出力（フルオン）を担保。
+     * **9+12ch 安全インターロック & WDT**: 9 チャンネルの Q16.16 推力/トルククランプに加え、12ch `RCS_PULSE_MASK` も緊急停止・WDT・SEU 発生時にハードウェアで即時ゼロ遮断。
+     * **10-bit 動的奇数パリティ SEU 監視**: CPU 書込み時のみ期待パリティを更新し、非同期レジスタビット反転を検知して自動緊急停止を発報。
+     * **`: WO` ストローブ自動クリア & `reg_peek_data_o`**: `WATCHDOG_KICK` 書込みの自動クリア、および実機 ILA 連携可能な組み合わせ回路レジスタ参照ポートを備えます。
+3. **External Physical Plant（`space_physics_plant`）**:
+   * **実装**: `src/space_physics_plant.cpp`（6 自由度剛体力学・弾性テザー・3D トラス・カオス衝突）＋ `include/official_referee.hpp`（公式審判ロジック）。
+   * **役割**: `vfpga_sim` から `FbbPlantBridge`（`/tmp/fbb_plant_io.sock`、`FBP1` v1 プロトコル）経由で 256 クロックごとの PWM パルス幅・安全指令を受け取って物理状態を積分し、生センサ値（Q16.16 変換・ADC 8bit 化・ハードウェア時刻）だけを RTL 入力ポートへ返します。
 
-    PS <==>|"<b>AXI4-Lite バス (32-bit MMIO)</b><br/>UIO / mmap (/dev/uio0 または /dev/shm 仮想レジスタ)"| PL
+> **注記（レガシー互換モードについて）**: 旧 SIL 専用デーモン（`src/space_guidance_daemon.cpp`）と `/dev/shm` 版 `ros2/nodes/guidance_controller.py`、`scenario/*/run_mission.sh`、`examples/mission0*` は既存環境との互換目的でのみ残置されています。通常の学習・検証では `fbb lab` または `bash tests/run_tests.sh` / `scenario/*/run.sh`（Plant-in-the-Loop RTL 版）を使用してください。
 
-    classDef ps fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#fff;
-    classDef pl fill:#14532d,stroke:#4ade80,stroke-width:2px,color:#fff;
-    class PS ps;
-    class PL pl;
-```
+### 3.2 公式審判システムと厳格な情報隠蔽 (Official Referee & MMIO Blindness)
 
-### 3.1 Sim-to-Real 二層検証設計 (Dual-Track Validation Philosophy)
-本プロジェクトは、航空宇宙・組込み制御分野で標準的な **MIL/SIL（ソフトウェア検証）と HIL/実機（ハードウェア論理合成）の階層分離** に基づき、目的の異なる 2 つの具象化トラック（Dual-Track）を並行して維持しています：
-
-```mermaid
-flowchart TB
-    subgraph SW_LAYER["自律誘導ソフトウェア層 (Python / ROS 2 共通コード)"]
-        PILOT["自律誘導アルゴリズム (pilot.py)<br/>- 軌道追従・6-DoF 誘導・S字加減速・FDIR<br/>- SpaceGuidanceHardware 共通クラス"]
-        SEL{"実行プラットフォーム判定<br/>(/dev/uio0 の有無を自動検出)"}
-        PILOT --> SEL
-    end
-
-    subgraph TRACK_A["【Track A】高速 SIL 開発環境 (ホスト PC / Boardless)"]
-        SHM["POSIX 共有メモリ (/dev/shm)<br/>32-bit MMIO レジスタエミュレーション"]
-        CPP_DAEMON["C++17 物理・審判デーモン (space_guidance_daemon.cpp)<br/>- 100Hz 6-DoF 剛体力学・弾性テザー・カオス衝突<br/>- Official Referee 公式審判エンジン"]
-        COCKPIT["Web 3D Cockpit (:8080)<br/>Three.js Orbit Viewer / Scorecard"]
-        SHM <--> CPP_DAEMON
-        CPP_DAEMON <--> COCKPIT
-    end
-
-    subgraph TRACK_B["【Track B】論理合成 RTL / 実機 HIL (AMD Zynq / Kria)"]
-        UIO["Linux UIO ドライバ (/dev/uio0)<br/>32-bit AXI4-Lite 物理 MMIO バス"]
-        VERILOG["ピュア Verilog HDL IP (space_guidance_top.v)<br/>- 光センサ重心検出 (line_sensor_filter.v)<br/>- 100% 連続 PWM パルス変調 (rcs_thruster_pwm.v)<br/>- WDT & インターロック安全遮断 (safety_interlock.v)"]
-        FPGA_HARD["実機 FPGA シリコン (PL) / Verilator Co-Sim"]
-        UIO <--> VERILOG
-        VERILOG <--> FPGA_HARD
-    end
-
-    SEL -->|"PC 開発時 (Boardless)"| SHM
-    SEL -->|"Zynq 実機時 (Hardware)"| UIO
-
-    classDef sw fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#fff;
-    classDef trackA fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#fff;
-    classDef trackB fill:#14532d,stroke:#4ade80,stroke-width:2px,color:#fff;
-    class SW_LAYER sw;
-    class TRACK_A trackA;
-    class TRACK_B trackB;
-```
-
-1. **Track A: 高速 SIL（Software-in-the-Loop）リアルタイム開発環境**
-   * **実装**: C++ 物理シミュレーションデーモン（`space_guidance_daemon.cpp` / `space_physics.cpp`）
-   * **役割**: ホスト PC 上で 100Hz の 6 自由度剛体力学演算、外乱・カオス障害、および Web3D ダッシュボードへのリアルタイム配信を、実機 FPGA なし（Boardless）で軽快に成立させます。
-   * **価値**: 開発者は EDA ツールの重厚なクロック遅延シミュレーションに待たされることなく、自律航行アルゴリズムや FDIR の試行錯誤・反復学習を瞬時に行えます。
-2. **Track B: 論理合成対応 RTL IP コア（Synthesizable Hardware & Verilator Co-Sim）**
-   * **実装**: ピュア Verilog HDL（詳細仕様・アーキテクチャ・レジスタマップは [rtl/README.md](./rtl/README.md) を参照。構成: `space_guidance_top.v`, `line_sensor_filter.v`, `rcs_thruster_pwm.v`, `safety_interlock.v`）
-   * **役割**: AMD Xilinx Vivado で論理合成（Synthesis）し、Zynq / Kria KV260 の実機 FPGA ファブリック（PL）にそのまま書き込み可能なハードウェア IP です。
-   * **高信頼性安全アーキテクチャ**:
-     * **デューティ比 100% 連続 PWM 出力**: カウンタ飽和判定により 255/256（99.61%）のドロップアウトを排除し、最大指令時の 100% 連続出力（フルオン）を担保。
-     * **多軸双方向符号付き安全リミッター**: X軸推進力・Y軸ラテラル推力の両チャンネルに対し、符号を維持したまま設定限界値への厳格なクランプを実施（トップ階層テストポートで実測検証）。
-     * **動的パリティ書き込みストローブ**: CPU による AXI レジスタ正常更新と、放射線等による自発的ビット反転（SEU）を正確に識別する動的奇数パリティ監視。
-   * **包括的自動テスト体系**:
-     * `tests/test_rtl_top.cpp`: 全 7 項目の RTL 単体テスト（100% デューティ比 PWM 連続性、X/Y 軸のビットレベル合否アサート、SEU 動的保護、WDT タイムアウト）。
-     * `tests/test_physics_sim.cpp`: 無摩擦慣性航行、センサ ADC エッジ検出、および「光学センサ ADC → RTL 重心演算 → PWM スラスタ噴射 → 6 自由度剛体物理推進」のクローズドループ Co-Sim 統合検証を自動アサートで 100% 保証。
-3. **100% Sim-to-Real 透過性の保証 (Single Source of Truth)**
-   * Track A（PC 上の SIL）で開発した自律操縦スクリプト（`pilot.py`）は、実機 FPGA（Track B）に移植した際も、`/dev/uio0` の 32-bit MMIO レジスタマップ仕様が完全に一致しているため、**1 行のコード変更もなしにそのまま実機で動作**します。
-
-### 3.2 公式審判システム (Official Referee: Single Source of Truth)
-本システムでは公平な競技性・シミュレーションの信頼性を担保するため、スコア計算・ゲート通過判定・ペナルティ判定・合否判定（Grade S/A/B/C）を各プレイヤーのスクリプトから完全に分離し、中央シミュレーションデーモン（`space_guidance_daemon.cpp`）内の **`OfficialReferee` エンジン** が 100Hz 周期で一元的に判定します。
+公平な競技性と自律アルゴリズムの真価（特に Stage EX の Online SysID）を担保するため、スコア計算・ゲート判定・破損ノズルの正解データは **`space_physics_plant` 内の `OfficialReferee` (`include/official_referee.hpp`)** のみが保持し、`/dev/uio0` の MMIO レジスタ空間からは意図的に完全排除されています。
 
 ```mermaid
 flowchart LR
-    subgraph CHAOS["カオス障害注入 (Chaos Injection)"]
-        SEED["決定論的カオスシード (例: 0x1337)<br/>- デブリ飛来角・方位角・衝突力積<br/>- スラスタ物理破損マスク (T1, T6等)<br/>- 推進剤微小リーク発生"]
+    subgraph PILOT_DOMAIN["PS ドメイン (pilot.py / sg_avionics)"]
+        AUTOPILOT["自律誘導コード (pilot.py)<br/>- /dev/uio0 の生センサ・コマンドのみアクセス可<br/>- スコア・審判イベント・thruster_health 参照不可<br/>- Stage EX では IMU Δω 応答から破損ノズルを自力同定"]
     end
 
-    subgraph SIM_ENGINE["宇宙物理シミュレーション (100Hz 剛体力学)"]
-        PHYSICS["Space Physics Engine (space_physics.cpp)<br/>- 6-DoF 剛体回転・並進運動方程式<br/>- 12基 RCS スラスタ推力合成<br/>- 3軸リアクションホイール角運動量力学<br/>- 10個の浮遊デブリ群動態計算"]
+    subgraph PL_DOMAIN["PL ハードウェア防護 (space_guidance_top.v)"]
+        RTL["Verilator RTL / Zynq PL<br/>- 9+12ch 安全遮断・WDT・SEU 検出<br/>- 32ch PWM / 生センサ Q16.16 入力<br/>- 40レジスタ (0x00〜0x9C) のみ公開"]
     end
 
-    subgraph OFFICIAL_REFEREE["公式審判エンジン (Official Referee: SSOT)"]
-        REFEREE["一元的な合否・スコアリング判定<br/>- デタンブル達成判定 (|ω| < 0.05 rad/s)<br/>- 脱出ゲート中心軸距離 r = √(y²+z²) 計測<br/>- ケーブル破断限界張力 (15,000N) 監視<br/>- デブリ再接触ペナルティ判定<br/>- 推進剤残量ボーナス計算<br/>- 確定フライトランク認定 (Grade S/A/B/C)"]
+    subgraph PLANT_DOMAIN["外部物理プラント & OfficialReferee (改ざん不可)"]
+        PHYSICS["space_physics_plant.cpp<br/>- 決定論的カオス障害 (デブリ衝突・T1/T6等破損・リーク)<br/>- 6-DoF 物理積分 & PWM パルス駆動"]
+        REFEREE["OfficialReferee (official_referee.hpp)<br/>- デタンブル/ゲート/接触ペナルティ/Grade S-C 判定<br/>- Web UI 専用テレメトリ出力"]
+        PHYSICS <--> REFEREE
     end
 
-    subgraph TELEMETRY_BUS["ゼロコピー高速配信バス"]
-        BUS["POSIX 共有メモリ (/dev/shm)<br/>& WebSocket テレメトリバス"]
+    subgraph DASHBOARD["Web 3D コックピット (:8080)"]
+        WEB["観戦・評価 UI (Dashboard)<br/>- 3D Orbit Viewer / Scorecard / 破損マトリクス"]
     end
 
-    subgraph UI_LAYER["Web 3D コックピット"]
-        WEB["リアルタイム観戦 UI<br/>- 3D Cyber Orbit Viewer<br/>- Official Referee Scorecard<br/>- Telemetry & C&W Gauges"]
-    end
+    AUTOPILOT <==>|"/dev/uio0 (MMIO)"| RTL
+    RTL <==>|"FbbPlantBridge (PWM / Raw Sensor)"| PHYSICS
+    REFEREE -->|"Observability JSON (/tmp/fbb_scenario_telemetry.json)"| WEB
+    PHYSICS -->|"機体状態・破損マトリクス (UI専用)"| WEB
 
-    subgraph PILOT_LAYER["プレイヤー自律誘導領域 (改ざん不可)"]
-        AUTOPILOT["自律誘導コード (pilot.py)<br/>- 読取専用テレメトリ取得<br/>- スラスタ / ホイール指令書き込み<br/>※スコア・物理の改ざんを構造的に排除"]
-    end
-
-    SEED -->|"障害・衝突イベント"| SIM_ENGINE
-    AUTOPILOT -->|"推力・姿勢指令 (MMIO)"| SIM_ENGINE
-    SIM_ENGINE -->|"物理状態ベクトル (100Hz)"| OFFICIAL_REFEREE
-    OFFICIAL_REFEREE -->|"確定スコア・ステータス"| TELEMETRY_BUS
-    SIM_ENGINE -->|"機体座標・姿勢テレメトリ"| TELEMETRY_BUS
-    TELEMETRY_BUS --> UI_LAYER
-    TELEMETRY_BUS -->|"読取専用テレメトリ"| AUTOPILOT
-
-    classDef chaos fill:#450a0a,stroke:#f87171,stroke-width:2px,color:#fff;
-    classDef sim fill:#172554,stroke:#60a5fa,stroke-width:2px,color:#fff;
-    classDef ref fill:#2e1065,stroke:#c084fc,stroke-width:2px,color:#fff;
-    classDef bus fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#fff;
     classDef pilot fill:#14532d,stroke:#4ade80,stroke-width:2px,color:#fff;
-    class CHAOS chaos;
-    class SIM_ENGINE sim;
-    class OFFICIAL_REFEREE ref;
-    class TELEMETRY_BUS bus;
-    class UI_LAYER bus;
-    class PILOT_LAYER pilot;
+    classDef rtl fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#fff;
+    classDef plant fill:#450a0a,stroke:#f87171,stroke-width:2px,color:#fff;
+    classDef web fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#fff;
+    class PILOT_DOMAIN pilot;
+    class PL_DOMAIN rtl;
+    class PLANT_DOMAIN plant;
+    class DASHBOARD web;
 ```
 
-* **改ざん防止**: パイロットコード側の書き換えによるスコア偽装を原理的に排除。
-* **高精度判定**: 100Hz の剛体力学ループ内でチェックポイント通過時の偏差や接触速度をミリ秒単位で正確に計測。
-* **全方位配信**: 共有メモリ（SHM: 496バイト）および `/tmp/space_guidance_telemetry.json` を通じて Web ダッシュボードとパイロットへリアルタイム配信。
+* **構造的改ざん防止**: パイロット側が公式スコアやゲート判定、さらには破損スラスタマスク (`thruster_health`) を「カンニング」する経路を MMIO ハードウェア境界で遮断しています。
+* **UI 観測分離**: 観戦用の公式スコア・イベントログ・Stage EX のスラスタ健全性マトリクスは、`space_physics_plant` が `/tmp/fbb_scenario_telemetry.json` へ書き出し、Web ダッシュボードのみが可視化します。
 
-### 3.3 MMIO レジスタマップ仕様 (UIO 0x43C0_0000 / 共有メモリ 496バイト: 基本144B + 拡張352B)
+### 3.3 統一 AXI4-Lite ハードウェア MMIO レジスタマップ (40レジスタ: `0x00` 〜 `0x9C` / 160バイト)
+
+全 5 ステージ共通で PL (`space_guidance_top.v`) が `/dev/uio0` 空間に公開する 32-bit ハードウェアレジスタ一覧です（全数値フォーマットは特記なき場合 Q16.16 固定小数点、詳細ビット仕様は [rtl/README.md](./rtl/README.md) 参照）：
+
 | オフセット | レジスタ名 | 属性 | 説明 |
 | :--- | :--- | :---: | :--- |
-| `0x00` | `CR_CTRL` | R/W | システム制御（Bit 0: Enable, Bit 1: E-STOP, Bit 2: FDIR Reset, Bit 3: Engage） |
-| `0x04` | `SR_STATUS` | R | ステータス（Bit 0: Active, Bit 1: Interlock, Bit 2: SEU Alert, Bit 3: LOS） |
+| `0x00` | `CR_CTRL` | R/W | システム制御（Bit 0: Enable, Bit 1: E-STOP, Bit 2: Fault Clear パルス(自己クリア), Bit 3: Mission Engage） |
+| `0x04` | `SR_STATUS` | R | ステータス（Bit 0: Active, Bit 1: E-STOP Interlock, Bit 2: SEU Alert, Bit 3: WDG_TIMEOUT, Bit 4: SENSOR_SATURATED） |
 | `0x08` | `SENSOR_RAW` | R | センサ受光強度 ADC 生データ（Stage 1: 8ch 光学 / Stage 4: QPD） |
-| `0x0C` | `SENSOR_EDGE`| R | ハードウェア幾何重心偏差（符号付き Q16.16: -3.5〜+3.5 素子ピッチ単位、0.0が中心） |
-| `0x10` | `THRUST_CMD_X` | R/W | X軸（メイン推進 / 登坂）推力指令値（Q16.16: -50N〜+50N） |
-| `0x14` | `THRUST_CMD_Y` | R/W | Y軸（ラテラル横移動）推力指令値（Q16.16: -50N〜+50N） |
-| `0x18` | `THRUST_CMD_Z` | R/W | Z軸推力指令値 / Stage EX: 12ch スラスタパルス噴射マスク（Q16.16 / Bitmask） |
-| `0x1C` | `TORQUE_CMD` | R/W | RCS 姿勢回転トルク指令値（Q16.16: -20Nm〜+20Nm、Yaw軸） |
-| `0x20` | `SAFETY_LIMIT` | R/W | ハードウェア最大推力・加速度リミッター設定値 |
-| `0x24` | `WATCHDOG_KICK` | W | ハードウェア監視タイマークリア（100ms 未更新で自動安全遮断） |
-| `0x28` | `CHAOS_FAULT_INJ` | R/W | F-BB カオス障害注入レジスタ（SEU, LOS, スラスタ固着, 衝突シード） |
-| `0x2C` | `WHEEL_TORQUE_CMD` | R/W | リアクションホイール電気駆動トルク指令値（Q16.16: -20Nm〜+20Nm） |
-| `0x30`〜`0x74` | `TELEMETRY_EXPORT` | R | 8バイト整列倍精度浮動小数点（`pos_x`, `pos_y`, `vel_x`, `vel_y`, `angle`, `omega`, `fuel`, `cross_track_err`, `wheel_rpm`） |
-| `0x78` | `FDIR_MODE` | R/W | 現在のアクティブ FDIR 制御モード（0: NOMINAL, 1: DEGRADED, 2: SAFE, 3: ESCAPE） |
-| `0x7C` | `STAGE_ID` | R | アクティブミッションステージ番号（1, 2, 3, 4, 5） |
-| `0x80` | `OFFICIAL_SCORE` | R | 公式審判確定スコア（符号付き 32-bit int: 点数 pts） |
-| `0x84` | `PASSED_GATES` | R | 通過済チェックポイント累積カウント |
-| `0x88` | `MISSION_STATUS`| R | ミッション状態（0: ACTIVE, 1: COMPLETE, 2: FAILED） |
-| `0x8C` | `TOTAL_GATES` | R | 当該ステージの総チェックポイント数 |
-| `0x90` | `TORQUE_X` | R/W | 拡張 6-DoF: RCS ロールトルク指令（Q16.16: -20Nm〜+20Nm） |
-| `0x94` | `TORQUE_Y` | R/W | 拡張 6-DoF: RCS ピッチトルク指令（Q16.16: -20Nm〜+20Nm） |
-| `0x98` | `WHEEL_TORQUE_X` | R/W | 拡張 6-DoF: リアクションホイール X軸（ロール制動）トルク指令 |
-| `0x9C` | `WHEEL_TORQUE_Y` | R/W | 拡張 6-DoF: リアクションホイール Y軸（ピッチ制動）トルク指令 |
-| `0xA0` | `THRUST_VERTICAL`| R/W | 拡張 6-DoF: 垂直推力 Z コマンド（Q16.16: -50N〜+50N） |
-| `0xA8` | `MAGIC_SPG1` | R | 6-DoF 拡張テレメトリ識別マジック（`0x53504731` 'SPG1'） |
-| `0xAC` | `SEQ_NUM` | R | シーケンス番号（Seqlock 整合性検証用カウンタ） |
-| `0xB0`〜`0x160` | `EXT_DOUBLES` | R | 6-DoF 姿勢・力学テレメトリ（`pos_z`, `vel_z`, `roll`, `pitch`, `yaw`, `omega_x,y,z`, `target_angle`, `target_omega`, `rel_angle`, `rel_omega` 等 計23項目） |
-| `0x168`〜`0x18C`| `EXT_INTS` | R | 拡張スコア・健全性（`checkpoint_score`, `bonus_score`, `thruster_health`, `is_detumbled`, `chaos_seed` 等 計10項目） |
-| `0x190`〜`0x1AF`| `OFFICIAL_GRADE` | R | 公式審判確定フライトランク文字列（ASCII 32B: `GRADE S` 等） |
-| `0x1B0`〜`0x1EF`| `LAST_EVENT` | R | 最新審判イベント・判定メッセージ（ASCII 64B） |
+| `0x0C` | `SENSOR_EDGE` | R | 光学重心偏差（符号付き Q16.16: 内部重心演算回路または外部センサ入力） |
+| `0x10` | `THRUST_CMD_X` | R/W | X軸（メイン推進 / 登坂）推力指令値（安全クランプ後の値をリードバック、Q16.16） |
+| `0x14` | `THRUST_CMD_Y` | R/W | Y軸（ラテラル横移動）推力指令値（Q16.16） |
+| `0x18` | `THRUST_CMD_Z` | R/W | Z軸（垂直）推力指令値（Q16.16） |
+| `0x1C` | `TORQUE_CMD` | R/W | RCS Yaw 回転トルク指令値（Q16.16） |
+| `0x20` | `SAFETY_LIMIT` | R/W | ハードウェア安全クランプ上限値（リセット初期値: `0x0001_0000` = 1.0 Q16.16） |
+| `0x24` | `WATCHDOG_KICK` | WO | ウォッチドッグタイマ更新ストローブ（書込み時パルス生成、読出し時は常に `0`） |
+| `0x28` | `CHAOS_FAULT_INJ` | R/W | カオス障害注入制御（Bit 0: SEU 保護パス反転テスト有効化 等） |
+| `0x2C` | `WHEEL_TORQUE_CMD` | R/W | リアクションホイール Z軸（Yaw）トルク指令値（Q16.16） |
+| `0x30` | `TORQUE_CMD_X` | R/W | 拡張 6-DoF: RCS ロールトルク指令値（Q16.16） |
+| `0x34` | `TORQUE_CMD_Y` | R/W | 拡張 6-DoF: RCS ピッチトルク指令値（Q16.16） |
+| `0x38` | `WHEEL_TORQUE_X` | R/W | 拡張 6-DoF: リアクションホイール X軸（ロール）トルク指令値（Q16.16） |
+| `0x3C` | `WHEEL_TORQUE_Y` | R/W | 拡張 6-DoF: リアクションホイール Y軸（ピッチ）トルク指令値（Q16.16） |
+| `0x40` | `RCS_PULSE_MASK` | R/W | Stage EX: 12基 RCS スラスタ直接パルス噴射マスク（Bit `[11:0]`、インターロック連動） |
+| `0x44` | `ACTUATOR_MODE` | R/W | アクチュエータ動作モード（クローズドループ制御 / Inspection スキャンコマンド 等） |
+| `0x48` | `HW_TIMESTAMP_LO` | R | ハードウェア時刻カウンタ下位 32bit（マイクロ秒） |
+| `0x4C` | `HW_TIMESTAMP_HI` | R | ハードウェア時刻カウンタ上位 32bit（マイクロ秒） |
+| `0x50`〜`0x58` | `IMU_GYRO_X/Y/Z` | R | 3軸ジャイロ角速度生データ ($\text{rad/s}$、Q16.16) |
+| `0x5C`〜`0x64` | `IMU_ACCEL_X/Y/Z` | R | 3軸加速度計生データ ($\text{m/s}^2$、Q16.16) |
+| `0x68`〜`0x70` | `STAR_ROLL/PITCH/YAW` | R | スタートラッカー姿勢角（Roll / Pitch / Yaw $\text{rad}$、Q16.16） |
+| `0x74`〜`0x7C` | `RANGE_X/Y/Z` | R | レンジファインダ / 相対位置測定値（Q16.16） |
+| `0x80`〜`0x88` | `RW_TACH_X/Y/Z` | R | 3軸リアクションホイール回転数タコメータ（RPM、Q16.16） |
+| `0x8C` | `TANK_FUEL_Q16` | R | 推進剤タンク残量（% / kg 相当、Q16.16） |
+| `0x90` | `LOAD_CELL_Q16` | R | ロードセル / ケーブル張力計測値（Q16.16） |
+| `0x94`〜`0x98` | `AUX_SENSOR_0/1` | R | ステージ固有補助生センサ（ライン速度・曲率ヒント・ターゲット角速度等、Q16.16） |
+| `0x9C` | `HW_CAP_INFO` | R | ハードウェア識別情報（`{16'h5347 ('SG'), 8'h02 (Rev 2), stage_profile_i}`） |
 
 ---
 
@@ -360,7 +281,7 @@ fbb lab ./plugins/SpaceGuidance-FBB/scenario/05_panic_control
 
 * **Web ダッシュボード**: ブラウザで [http://localhost:8080](http://localhost:8080) を開くと、以下の分割画面が自動ロードされます：
   * **SG 3D Cyber Orbit Viewer**: 立体ワイヤーフレーム飛行ビュー（CHASE/FRONT/HERO/PATROL/TRACK/CINEMA 視点切替）。F-BB の波形シーク（Time-Travel Co-Debugging）と完全連動し、過去フレームの機体姿勢・位置・スラスタ噴射状態を瞬時に巻き戻し同期表示可能。
-  * **SG Chaos FDIR & Scorecard**: 探査機の自律障害復旧（FDIR 4フェーズ遷移）、公式競技採点（`OfficialReferee` SSOT）、横偏差ゲージ、および Stage EX 破損スラスタ健全性マトリクスをリアルタイム表示。
+  * **SG Chaos FDIR & Scorecard**: 探査機の自律障害復旧状態、公式競技採点（`OfficialReferee` SSOT）、横偏差ゲージ、および Stage EX 破損スラスタ健全性マトリクスをリアルタイム表示（※ MMIO ではなく外部物理プラントの観測 JSON から取得するため、PS 操縦コードは直接参照できません）。
     > 👉 **詳細仕様・SVG画面図解**: [panes/README.md#1-sg-chaos-fdir--scorecard](panes/README.md#1-sg-chaos-fdir--scorecard)
   * **SG Telemetry & C&W**: NASA 宇宙機規格の 3 色マスター警報盤（Caution & Warning）、推進剤デルタV燃料計、リアクションホイール飽和監視、光学センサ太陽グレア発光、および 2×2 姿勢・速度計器。
     > 👉 **詳細仕様・SVG画面図解**: [panes/README.md#2-sg-telemetry--cw](panes/README.md#2-sg-telemetry--cw)
@@ -372,19 +293,20 @@ fbb lab ./plugins/SpaceGuidance-FBB/scenario/05_panic_control
 > 💡 **各専用ペインの UI 仕様・グラフィック図解・インジケータ解説**:  
 > [panes/README.md](panes/README.md) にて SVG ビジュアル付きで詳しく解説されています。
 
-### ③ スタンドアローン直接実行 (CLI 高速モード)
-Web ダッシュボードを介さず、コンソールのみで物理シミュレーションと自律航法スクリプトを高速実行する場合：
+### ③ CLI 自動テスト・回帰検証実行 (RTL Plant-in-the-Loop)
+Web ダッシュボードを介さず、F-BB の `fbb test` およびマスター回帰スイートで全ステージ（Verilator RTL + Rust `sg_avionics` + C++ 宇宙物理プラント）を一括実行・検証する場合：
 
 ```bash
-cd ./plugins/SpaceGuidance-FBB
+# F-BB ルートから単体ステージの RTL Plant-in-the-Loop テストを実行
+fbb test ./plugins/SpaceGuidance-FBB/scenario/01_asteroid_pipeline
+fbb test ./plugins/SpaceGuidance-FBB/scenario/05_panic_control
 
-# 各ステージの直接実行
-bash scenario/01_asteroid_pipeline/run_mission.sh
-bash scenario/02_tether_climber/run_mission.sh
-bash scenario/03_iss_truss/run_mission.sh
-bash scenario/04_laser_docking/run_mission.sh
-bash scenario/05_panic_control/run_mission.sh --seed 0x1337
+# SpaceGuidance-FBB の統合自動テストスイートを実行 (Rust単体 + Verilator RTL + 全5ステージ計8項目)
+cd /workspaces/SpaceGuidance-FBB
+bash tests/run_tests.sh
 ```
+
+> **補足**: レガシーの C++ スタンドアローンデーモンで簡易実行したい場合は、従来どおり `bash scenario/01_asteroid_pipeline/run_mission.sh` なども使用できます（後方互換用）。
 
 ---
 
@@ -392,37 +314,44 @@ bash scenario/05_panic_control/run_mission.sh --seed 0x1337
 
 ```text
 SpaceGuidance-FBB/
-├── fbb-plugin.json               # PPA/DPPA ハイブリッドプラグインマニフェスト
-├── CMakeLists.txt                # C++ ビルド定義
-├── README.md                     # ポータル: プロジェクト総合ガイド（本ドキュメント）
-├── [rtl/](./rtl/README.md)                  # Verilog HDL ハードウェア回路（詳細仕様・レジスタマップ・ブロック図）
-│   ├── space_guidance_top.v      # AXI4-Lite IP コアトップ
-│   ├── line_sensor_filter.v      # Stage 1: 8ch 光学センサ重心検出回路
-│   ├── rcs_thruster_pwm.v        # RCS パルス幅変調ジェネレータ
-│   └── safety_interlock.v        # ウォッチドッグタイマ & 安全遮断
-├── src/                          # C++ 物理シミュレータ & デーモン
-│   ├── space_physics.cpp         # 剛体力学・弾性テザー・レール・6-DoF 力学エンジン
-│   └── space_guidance_daemon.cpp # 100Hz 物理デーモン & 公式審判エンジン (OfficialReferee)
-├── [ros2/](./ros2/README.md)                 # Python ハードウェアドライバ（HAL ＆ ROS 2 連携ブリッジ）
-│   └── nodes/guidance_controller.py # Sim-to-Real UIO クライアント (SpaceGuidanceHardware)
-├── scenario/                     # ステージ別独立シナリオ
-│   ├── 01_asteroid_pipeline/     # 【Stage 1】小惑星回廊シナリオ (稼働中)
-│   ├── 02_tether_climber/        # 【Stage 2】宇宙テザークライマー (稼働中)
-│   ├── 03_iss_truss/             # 【Stage 3】ISS トラス点検機 (稼働中)
-│   ├── 04_laser_docking/         # 【Stage 4】深宇宙レーザードッキング (稼働中)
-│   └── 05_panic_control/         # 【Stage EX】パニックコントロール・自律復旧 (最新稼働中)
-├── examples/                     # 原本・リセット用お手本テンプレート
-│   ├── mission01_baseline_pilot.py   # Stage 1 原本
-│   ├── mission02_baseline_climber.py # Stage 2 原本
-│   ├── mission03_baseline_truss.py   # Stage 3 原本
-│   ├── mission04_baseline_docker.py  # Stage 4 原本
-│   ├── mission05_baseline_panic.py   # Stage EX 原本 (スターター)
-│   └── mission05_perfect_panic.py    # Stage EX パーフェクト制御 (10,909点 / GRADE S / BULLSEYE)
-└── panes/                        # DPPA Web ダッシュボード動的ペイン
-    ├── sg-orbit-viewer/          # 3D サイバー・ワイヤーフレーム描画
-    ├── sg-telemetry-gauge/       # テレメトリ＆C&W レッドアラート
-    ├── sg-chaos-fdir/            # 公式審判スコアカード＆カオス FDIR コンソール
-    └── sg-pilot-editor/          # 軽量 Python スクリプトエディタ (pilot.py)
+├── fbb-plugin.json                  # PPA/DPPA ハイブリッドプラグインマニフェスト
+├── CMakeLists.txt                   # C++ ビルド定義 (space_physics_plant / レガシー互換ターゲット)
+├── README.md                        # ポータル: プロジェクト総合ガイド（本ドキュメント）
+├── [rtl/](./rtl/README.md)                     # Verilog HDL ハードウェア回路（詳細仕様・40レジスタマップ）
+│   ├── space_guidance_top.v         # 統合 AXI4-Lite IP コアトップ (0x00〜0x9C)
+│   ├── line_sensor_filter.v         # Stage 1: 8ch 光学センサ重心検出回路
+│   ├── rcs_thruster_pwm.v           # 32ch RCS パルス幅変調ジェネレータ
+│   └── safety_interlock.v           # 9+12ch 安全遮断・WDT・10-bit SEU パリティ監視
+├── avionics_rs/                     # ゼロ依存 Rust PS アビオニクスライブラリ (rlib / cdylib)
+│   ├── Cargo.toml                   # 外部依存パッケージ 0 件
+│   └── src/lib.rs                   # /dev/uio0 直接MMIO・慣性航法推定・C ABI エクスポート
+├── [ros2/](./ros2/README.md)                    # Python PS サポートライブラリ（HAL ＆ ROS 2 連携ブリッジ）
+│   └── nodes/
+│       ├── sg_avionics.py           # libsg_avionics.so ctypes ラッパー (SgAvionics / SgNavState)
+│       └── guidance_controller.py   # レガシー互換クライアント (/dev/shm フォールバック用)
+├── include/
+│   ├── space_physics.hpp            # 6-DoF 物理エンジンヘッダ
+│   └── official_referee.hpp         # 公式審判ロジック (OfficialReferee SSOT)
+├── src/                             # C++ 物理プラントシミュレータ
+│   ├── space_physics.cpp            # 剛体力学・弾性テザー・レール・6-DoF 力学エンジン
+│   ├── space_physics_plant.cpp      # 外部プラントプロセス (FbbPlantBridge / Telemetry JSON 配信)
+│   └── space_guidance_daemon.cpp    # レガシー互換 SIL デーモン (run_mission.sh 用)
+├── scenario/                        # ステージ別独立シナリオ (各 config.gtr / vfpga_top.v / rtl.f / pilot.py / run.sh)
+│   ├── 01_asteroid_pipeline/        # 【Stage 1】小惑星回廊シナリオ
+│   ├── 02_tether_climber/           # 【Stage 2】宇宙テザークライマー
+│   ├── 03_iss_truss/                # 【Stage 3】ISS トラス点検機
+│   ├── 04_laser_docking/            # 【Stage 4】深宇宙レーザードッキング
+│   └── 05_panic_control/            # 【Stage EX】パニックコントロール・自律復旧
+├── tests/                           # 統合自動検証スイート (Rust + Verilator RTL + 全5ステージ Co-Sim)
+│   ├── run_tests.sh                 # マスターテストランナー (8/8 PASS)
+│   ├── test_rtl_top.cpp             # Verilator RTL 単体検証
+│   └── test_physics_sim.cpp         # RTL + 物理クローズドループ Co-Sim 検証
+├── examples/                        # レガシー SIL 用お手本テンプレート
+└── panes/                           # DPPA Web ダッシュボード動的ペイン
+    ├── sg-orbit-viewer/             # 3D サイバー・ワイヤーフレーム描画
+    ├── sg-telemetry-gauge/          # テレメトリ＆C&W レッドアラート
+    ├── sg-chaos-fdir/               # 公式審判スコアカード＆カオス FDIR コンソール
+    └── sg-pilot-editor/             # 軽量 Python スクリプトエディタ (pilot.py)
 ```
 
 ---

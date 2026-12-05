@@ -36,14 +36,16 @@ run_step() {
     fi
 }
 
-# 1. Auto-build space_guidance_daemon
-echo "[Build] Ensuring space_guidance_daemon is up to date..."
-cmake -B "${PROJECT_ROOT}/build" -S "${PROJECT_ROOT}" >/dev/null 2>&1
-cmake --build "${PROJECT_ROOT}/build" >/dev/null 2>&1
+# 1. Auto-build space_physics_plant & Rust sg_avionics
+echo "[Build] Building C++ plants & Rust sg_avionics..."
+cmake -B "${PROJECT_ROOT}/build" -S "${PROJECT_ROOT}" >/dev/null
+cmake --build "${PROJECT_ROOT}/build" >/dev/null
 
-# 2. Build and run Verilator RTL test
+run_step "Rust Zero-Dep sg_avionics Unit Tests" bash -c "cd '${PROJECT_ROOT}/avionics_rs' && cargo test && cargo build --release && mkdir -p '${PROJECT_ROOT}/bin' && cp target/release/libsg_avionics.so '${PROJECT_ROOT}/bin/libsg_avionics.so'"
+
+# 2. Build and run Verilator RTL test (strict -Wall)
 echo "[Build] Building Verilator RTL Test..."
-verilator -Wall -Wno-fatal --cc \
+verilator -Wall --cc \
     -GWATCHDOG_TIMEOUT_CYCLES=50000 \
     rtl/space_guidance_top.v \
     rtl/line_sensor_filter.v \
@@ -52,11 +54,11 @@ verilator -Wall -Wno-fatal --cc \
     --exe tests/test_rtl_top.cpp \
     -Mdir obj_dir_rtl --build -o test_rtl_top >/dev/null 2>&1
 
-run_step "Verilator RTL 5-Axis Safety Interlock Test" "${PROJECT_ROOT}/obj_dir_rtl/test_rtl_top"
+run_step "Verilator RTL 9+12ch Safety Interlock Test" "${PROJECT_ROOT}/obj_dir_rtl/test_rtl_top"
 
-# 3. Build and run Verilator Physics Co-Sim test
+# 3. Build and run Verilator Physics Co-Sim test (strict -Wall)
 echo "[Build] Building Verilator Physics Co-Sim Test..."
-verilator -Wall -Wno-fatal --cc \
+verilator -Wall --cc \
     -GWATCHDOG_TIMEOUT_CYCLES=50000 \
     rtl/space_guidance_top.v \
     rtl/line_sensor_filter.v \

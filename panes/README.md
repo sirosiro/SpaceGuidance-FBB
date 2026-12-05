@@ -26,7 +26,7 @@
   * `PHASE 3: ESCAPE BURN`（濃緑背景 `#14532d`）: 生存スラスタ群の推力再配分マトリクスを用いて、安全ゲートへの緊急脱出噴射を実行中。
 
 #### (2) 公式審判スコアカード (Official Referee SSOT)
-公平なアーケード競技性を担保するため、採点は機上 Python スクリプトではなく、C++ 物理シミュレータ（`space_guidance_daemon.cpp`）内の **`OfficialReferee` クラス** が 100Hz 周期で一元的に判定します。
+公平なアーケード競技性を担保するため、採点は機上 Python スクリプトではなく、外部物理シミュレータ（`space_physics_plant.cpp`）内の **`OfficialReferee` クラス**（`include/official_referee.hpp`）が一元的に判定します。
 * **確定スコア (`PTS`)**: 獲得した現在の合計得点を 24px の特大フォントで表示。
   $$\text{Total Score} = \text{Checkpoint Score} + \text{Fuel Bonus} + \text{Time Bonus} - \text{Penalties}$$
 * **直前イベントログ**: 直近に発生した審判判定をリアルタイム表示。
@@ -203,9 +203,9 @@ Three.js を用いて宇宙空間の 3 次元物理挙動をリアルタイム�
 SpaceGuidance の専用ペイン群は、F-BB の疎結合プラグイン設計に基づき以下の二重化パイプラインでテレメトリを受信します：
 
 ```text
-[ space_guidance_daemon (C++) ]
+[ space_physics_plant (C++) ]
                │
-               ▼ (100Hz JSON テレメトリ)
+               ▼ (観測JSONテレメトリ配信)
       /tmp/fbb_scenario_telemetry.json
                │
       ┌────────┴────────┐

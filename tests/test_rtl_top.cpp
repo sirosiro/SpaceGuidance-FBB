@@ -152,6 +152,28 @@ int main(int argc, char** argv) {
     tick(top);
     assert(top->safe_wheel_torque_cmd_o == 0x00008000 && "Wheel torque positive command not clamped to +0.5!");
 
+    // 6. Roll/Pitch RCS & RW + 12ch Pulse Mask + HW_CAP_INFO check
+    axi_write(top, 0x30, 0x00010000); // Torque X +1.0 -> +0.5
+    axi_write(top, 0x34, 0xFFFF0000); // Torque Y -1.0 -> -0.5
+    axi_write(top, 0x38, 0x00010000); // Wheel X +1.0 -> +0.5
+    axi_write(top, 0x3C, 0xFFFF0000); // Wheel Y -1.0 -> -0.5
+    axi_write(top, 0x40, 0x00000A55); // 12ch pulse mask
+    tick(top);
+    assert(top->safe_torque_cmd_x_o == 0x00008000 && "Roll torque not clamped!");
+    assert(top->safe_torque_cmd_y_o == 0xFFFF8000 && "Pitch torque not clamped!");
+    assert(top->safe_wheel_torque_x_o == 0x00008000 && "Roll wheel torque not clamped!");
+    assert(top->safe_wheel_torque_y_o == 0xFFFF8000 && "Pitch wheel torque not clamped!");
+    assert(top->safe_rcs_pulse_mask_o == 0x0A55 && "12ch pulse mask mismatch!");
+    assert(((top->thruster_pwm_o >> 12) & 0xFFF) == 0x0A55 && "12ch PWM mirror mismatch!");
+
+    top->stage_profile_i = 0x05;
+    top->hw_timestamp_lo_i = 0x12345678;
+    top->hw_timestamp_hi_i = 0x00000001;
+    tick(top);
+    assert(axi_read(top, 0x9C) == 0x53470205 && "HW_CAP_INFO mismatch!");
+    assert(axi_read(top, 0x48) == 0x12345678 && "HW_TIMESTAMP_LO mismatch!");
+    assert(axi_read(top, 0x4C) == 0x00000001 && "HW_TIMESTAMP_HI mismatch!");
+
     std::cout << "  ✓ Bidirectional clamping for ALL 5 CHANNELS (X, Y, Z, Torque, Wheel) verified!" << std::endl;
 
     std::cout << "[TEST] 6. Safety Watchdog Timeout & COMPLETE 5-AXIS ACTUATOR SHUTDOWN" << std::endl;
@@ -171,8 +193,9 @@ int main(int argc, char** argv) {
     assert(top->safe_thrust_cmd_z_o == 0 && "Z thrust not cut off after E-STOP!");
     assert(top->safe_torque_cmd_o   == 0 && "Torque not cut off after E-STOP!");
     assert(top->safe_wheel_torque_cmd_o == 0 && "Reaction wheel torque not cut off after E-STOP!");
+    assert(top->safe_rcs_pulse_mask_o == 0 && "12ch RCS pulse mask not cut off after E-STOP!");
     assert(top->thruster_pwm_o == 0 && "RCS PWM not cut off after E-STOP!");
-    std::cout << "  ✓ Complete 5-Axis Safe Cutoff verified: X=0, Y=0, Z=0, Torque=0, Wheel=0, PWM=0" << std::endl;
+    std::cout << "  ✓ Complete 9+12ch Safe Cutoff verified: All channels = 0, PWM = 0" << std::endl;
 
     std::cout << "[TEST] 7. Chaos SEU Fault Injection Check" << std::endl;
     axi_write(top, 0x24, 0x01); // Kick watchdog
@@ -181,6 +204,14 @@ int main(int argc, char** argv) {
     status = axi_read(top, 0x04);
     assert((status & 0x04) != 0 && "SEU bit not set in status!");
     std::cout << "  ✓ SEU Fault Injection Alert Triggered!" << std::endl;
+
+    // Verify FAULT_CLEAR clears SEU when chaos injection removed
+    axi_write(top, 0x28, 0x00);
+    axi_write(top, 0x00, 0x05); // ENABLE | FAULT_CLEAR
+    tick(top);
+    status = axi_read(top, 0x04);
+    assert((status & 0x04) == 0 && "FAULT_CLEAR failed to clear SEU alert!");
+    std::cout << "  ✓ FAULT_CLEAR Recovery Verified!" << std::endl;
 
     delete top;
     std::cout << "==========================================================" << std::endl;

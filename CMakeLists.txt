@@ -13,3 +13,9 @@ add_executable(space_guidance_daemon
     src/space_physics.cpp
 )
 target_link_libraries(space_guidance_daemon pthread)
+
+add_executable(space_physics_plant
+    src/space_physics_plant.cpp
+    src/space_physics.cpp
+)
+target_link_libraries(space_physics_plant pthread)

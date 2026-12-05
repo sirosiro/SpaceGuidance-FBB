@@ -1,0 +1,12 @@
+[package]
+name = "sg_avionics"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust avionics HAL & Navigator library for SpaceGuidance-FBB (Zynq /dev/uio0 + ctypes)"
+
+[lib]
+name = "sg_avionics"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Zero external crates invariant (F-BB Option R1 / Zynq cortex_r5 portability)

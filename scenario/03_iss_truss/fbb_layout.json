@@ -43,7 +43,7 @@
                             "size": 516
                         }
                     ],
-                    "size": 1042.5707670776173
+                    "size": 1052.4715067883953
                 },
                 {
                     "type": "branch",
@@ -60,7 +60,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "6"
                                     },
-                                    "size": 356
+                                    "size": 351
                                 },
                                 {
                                     "type": "leaf",
@@ -71,7 +71,7 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 360.42923292238265
+                                    "size": 355.52849321160465
                                 }
                             ],
                             "size": 465
@@ -89,7 +89,7 @@
                             "size": 695
                         }
                     ],
-                    "size": 716.4292329223827
+                    "size": 706.5284932116047
                 }
             ],
             "size": 1160
@@ -181,7 +181,7 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "1",
+    "activeGroup": "5",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
@@ -212,7 +212,7 @@
             "vfpga_reg_THRUST_CMD_Z": false,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
-            "vfpga_reg_WATCHDOG_KICK": false,
+            "vfpga_reg_WATCHDOG_KICK": true,
             "vfpga_reg_CHAOS_FAULT_INJ": false,
             "vfpga_reg_WHEEL_TORQUE_CMD": false,
             "vfpga_reg_POS_X_L": true,

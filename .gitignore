@@ -5,6 +5,7 @@ bin/
 obj_dir/
 obj_dir_rtl/
 obj_dir_physics/
+avionics_rs/target/
 *.vcd
 *.log
 .vscode/
