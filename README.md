@@ -134,6 +134,12 @@ flowchart TB
 
 本プラグインのハードウェア（PL 論理）およびソフトウェア（PS CPU）のフットプリントは、AMD Xilinx Zynq-7000 (Z-7010 / Zybo, Cora) や Kria KV260 実機において、**PS・PL ともに同一の `/dev/uio0` AXI4-Lite インターフェースのまま動作する高い Sim-to-Real 適合性**を備えています。
 
+> ### 📐 上流基盤と実機展開（下流派生リポジトリ）の分離方針
+>
+> **SpaceGuidance-FBB（上流オリジナル）** は、特定の物理評価ボードを前提としない **「ボード非依存の拡張基盤・参照実装」** として設計されています。特定の評価ボード（Zybo Z7 / Cora Z7 / Kria KV260 等）向けの Vivado Block Design・`.xdc` ピン／クロック制約・Device Tree・実センサ／パワエレ回路ドライバを仮決めして本リポジトリへ混在させると、将来的な柔軟性と SoC 非依存性が損なわれます。
+>
+> そのため、実機 FPGA ボードへの実装・実機エビデンス取得（`/dev/uio*` 実機ログや ILA 波形採取等）が必要となった場合は、本リポジトリの [`rtl/`](./rtl/README.md) と [`avionics_rs/`](./avionics_rs) を基盤として **別の下流 GitHub リポジトリへ分離して拡張する** 設計方針を採っています。下流展開時の具体的な技術要件・RTL 点検項目は **[下流リポジトリ向け 実機 FPGA 展開リファレンスガイド](docs/DOWNSTREAM_HARDWARE_GUIDE.md)** を参照してください。
+
 ### 3.1 統合 Plant-in-the-Loop RTL 設計 (Unified PS / PL / Plant Separation)
 
 SpaceGuidance-FBB の現行標準構成は、従来の独立 C++ デーモン（`/dev/shm` 経由）を置き換え、全 5 ステージが **F-BB Verilator RTL シミュレーション + 汎用 `FbbPlantBridge`（UNIX ソケット周期同期）** 上で一貫して実行されます：
@@ -233,6 +239,16 @@ flowchart LR
 | `0x94`〜`0x98` | `AUX_SENSOR_0/1` | R | ステージ固有補助生センサ（ライン速度・曲率ヒント・ターゲット角速度等、Q16.16） |
 | `0x9C` | `HW_CAP_INFO` | R | ハードウェア識別情報（`{16'h5347 ('SG'), 8'h02 (Rev 2), stage_profile_i}`） |
 
+### 3.4 サイクル同期・実行速度ベンチマーク実測値
+
+`FbbPlantBridge`（256 クロック単位 UNIX ソケット同期）を用いた Verilator RTL ＋ Rust `sg_avionics` ＋ C++ 宇宙物理プラント協調シミュレーションの実測パフォーマンスは以下のとおりです（計測環境: Linux コンテナ環境、ビルド済み状態）：
+
+| 計測対象 | 動作モード / 設定 | 実測結果 | 備考 |
+| :--- | :--- | :---: | :--- |
+| **統合回帰スイート全 8 項目** (`bash tests/run_tests.sh`) | `FBB_PLANT_REALTIME=0` (高速検証モード) | **46.78 秒** (`8 / 8 PASS`) | Rust `cargo test` ＋ Verilator 単体/Co-Sim 2種 ＋ 全 5 ステージ E2E（障害/クラッシュ検証含む）を完走 |
+| **Stage EX 単体 E2E** (`fbb test ./scenario/05_panic_control`) | `FBB_PLANT_REALTIME=0` (256clk/step 同期) | **実時間 6.75 秒** (`RC=0`) | シミュレート時間 **61.15 秒**（`hw_timestamp_us = 61,150,000`、約 156 万 RTL クロック）を約 **9.1 倍速**で完走 |
+| **Web ダッシュボード観戦時** (`fbb lab`) | `FBB_PLANT_REALTIME=1` (`step_us=10000`) | **100 Hz** 物理/RTL 同期<br>**約 33 Hz** UI テレメトリ配信 | 9 倍超の速度余裕があるため 1.0x 実時間維持の計算負荷は小さく、描画滑らかさは主に JSON/WebSocket 更新周期に依存 |
+
 ---
 
 ## 4. クイックスタート (Quick Start)
@@ -317,6 +333,8 @@ SpaceGuidance-FBB/
 ├── fbb-plugin.json                  # PPA/DPPA ハイブリッドプラグインマニフェスト
 ├── CMakeLists.txt                   # C++ ビルド定義 (space_physics_plant / レガシー互換ターゲット)
 ├── README.md                        # ポータル: プロジェクト総合ガイド（本ドキュメント）
+├── docs/                            # 設計・拡張リファレンス資料
+│   └── [DOWNSTREAM_HARDWARE_GUIDE.md](./docs/DOWNSTREAM_HARDWARE_GUIDE.md) # 下流実機リポジトリ向け FPGA 展開ガイド
 ├── [rtl/](./rtl/README.md)                     # Verilog HDL ハードウェア回路（詳細仕様・40レジスタマップ）
 │   ├── space_guidance_top.v         # 統合 AXI4-Lite IP コアトップ (0x00〜0x9C)
 │   ├── line_sensor_filter.v         # Stage 1: 8ch 光学センサ重心検出回路
