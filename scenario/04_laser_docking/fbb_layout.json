@@ -313,6 +313,16 @@
             "vfpga_reg_EVENT_STR_13": true,
             "vfpga_reg_EVENT_STR_14": true,
             "vfpga_reg_EVENT_STR_15": true
+        },
+        "panes": {
+            "sg-orbit-viewer": {
+                "cameraPreset": "cinema",
+                "zoom": 1.6,
+                "userOffset": {
+                    "yaw": -0.007,
+                    "pitch": 0
+                }
+            }
         }
     }
 }

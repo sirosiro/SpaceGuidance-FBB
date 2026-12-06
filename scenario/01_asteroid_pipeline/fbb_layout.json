@@ -43,7 +43,7 @@
                             "size": 510
                         }
                     ],
-                    "size": 981.35201136861
+                    "size": 981
                 },
                 {
                     "type": "branch",
@@ -71,7 +71,7 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 366.64798863139004
+                                    "size": 367
                                 }
                             ],
                             "size": 459
@@ -89,7 +89,7 @@
                             "size": 701
                         }
                     ],
-                    "size": 729.64798863139
+                    "size": 730
                 }
             ],
             "size": 1160
@@ -181,12 +181,12 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "1",
+    "activeGroup": "7",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
             "mode": "zero_center",
-            "timebaseSpan": "all"
+            "timebaseSpan": 50
         },
         "monitor": {
             "expandedDevices": {
@@ -320,16 +320,26 @@
             "vfpga_reg_WHEEL_RPM_H": true,
             "vfpga_reg_CR_CTRL": false,
             "vfpga_reg_SR_STATUS": false,
-            "vfpga_reg_SENSOR_RAW": false,
+            "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
             "vfpga_reg_THRUST_CMD_Y": false,
             "vfpga_reg_THRUST_CMD_Z": false,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
-            "vfpga_reg_WATCHDOG_KICK": false,
+            "vfpga_reg_WATCHDOG_KICK": true,
             "vfpga_reg_CHAOS_FAULT_INJ": false,
             "vfpga_reg_WHEEL_TORQUE_CMD": false
+        },
+        "panes": {
+            "sg-orbit-viewer": {
+                "cameraPreset": "cinema",
+                "zoom": 1.9,
+                "userOffset": {
+                    "yaw": 0.042,
+                    "pitch": 0.147
+                }
+            }
         }
     }
 }

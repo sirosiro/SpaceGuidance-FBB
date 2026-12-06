@@ -4,32 +4,15 @@
             "type": "branch",
             "data": [
                 {
-                    "type": "branch",
-                    "data": [
-                        {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
-                                    "gpioPanel",
-                                    "registerMonitor"
-                                ],
-                                "activeView": "registerMonitor",
-                                "id": "4"
-                            },
-                            "size": 668
-                        },
-                        {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
-                                    "dtsVisualizer"
-                                ],
-                                "activeView": "dtsVisualizer",
-                                "id": "2"
-                            },
-                            "size": 492
-                        }
-                    ],
+                    "type": "leaf",
+                    "data": {
+                        "views": [
+                            "registerMonitor",
+                            "dtsVisualizer"
+                        ],
+                        "activeView": "registerMonitor",
+                        "id": "4"
+                    },
                     "size": 359
                 },
                 {
@@ -39,8 +22,8 @@
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "sg-orbit-viewer",
-                                    "transactionLogger"
+                                    "transactionLogger",
+                                    "sg-orbit-viewer"
                                 ],
                                 "activeView": "sg-orbit-viewer",
                                 "id": "7"
@@ -60,7 +43,7 @@
                             "size": 580
                         }
                     ],
-                    "size": 1042.7812389265746
+                    "size": 1043
                 },
                 {
                     "type": "branch",
@@ -88,7 +71,7 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 359.2187610734254
+                                    "size": 359
                                 }
                             ],
                             "size": 465
@@ -106,7 +89,7 @@
                             "size": 695
                         }
                     ],
-                    "size": 716.2187610734254
+                    "size": 716
                 }
             ],
             "size": 1160
@@ -116,14 +99,6 @@
         "orientation": "HORIZONTAL"
     },
     "panels": {
-        "gpioPanel": {
-            "id": "gpioPanel",
-            "contentComponent": "gpioPanel",
-            "params": {
-                "_componentName": "gpioPanel"
-            },
-            "title": "GPIO / Pin Array"
-        },
         "registerMonitor": {
             "id": "registerMonitor",
             "contentComponent": "registerMonitor",
@@ -140,14 +115,6 @@
             },
             "title": "DTS Visualizer & AI"
         },
-        "sg-orbit-viewer": {
-            "id": "sg-orbit-viewer",
-            "contentComponent": "sg-orbit-viewer",
-            "params": {
-                "_componentName": "sg-orbit-viewer"
-            },
-            "title": "SG 3D Cyber Orbit Viewer"
-        },
         "transactionLogger": {
             "id": "transactionLogger",
             "contentComponent": "transactionLogger",
@@ -155,6 +122,14 @@
                 "_componentName": "transactionLogger"
             },
             "title": "Transaction Logger"
+        },
+        "sg-orbit-viewer": {
+            "id": "sg-orbit-viewer",
+            "contentComponent": "sg-orbit-viewer",
+            "params": {
+                "_componentName": "sg-orbit-viewer"
+            },
+            "title": "SG 3D Cyber Orbit Viewer"
         },
         "registerTracer": {
             "id": "registerTracer",
@@ -206,12 +181,12 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "5",
+    "activeGroup": "7",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
             "mode": "zero_center",
-            "timebaseSpan": "all"
+            "timebaseSpan": 50
         },
         "monitor": {
             "expandedDevices": {},
@@ -342,16 +317,26 @@
             "vfpga_reg_WHEEL_RPM_H": true,
             "vfpga_reg_CR_CTRL": false,
             "vfpga_reg_SR_STATUS": false,
-            "vfpga_reg_SENSOR_RAW": false,
+            "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
             "vfpga_reg_THRUST_CMD_Y": false,
             "vfpga_reg_THRUST_CMD_Z": false,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
-            "vfpga_reg_WATCHDOG_KICK": false,
+            "vfpga_reg_WATCHDOG_KICK": true,
             "vfpga_reg_CHAOS_FAULT_INJ": false,
             "vfpga_reg_WHEEL_TORQUE_CMD": false
+        },
+        "panes": {
+            "sg-orbit-viewer": {
+                "cameraPreset": "cinema",
+                "zoom": 1,
+                "userOffset": {
+                    "yaw": 0,
+                    "pitch": 0
+                }
+            }
         }
     }
 }

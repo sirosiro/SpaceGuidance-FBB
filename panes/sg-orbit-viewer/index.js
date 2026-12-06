@@ -6,18 +6,44 @@ export const minApiVersion = 1;
 // Supports Stages 1 to 5, Dead-Reckoning, Additive Blending Shaders
 // ============================================================================
 
+const VALID_CAMERA_PRESETS = ['chase', 'nose', 'hero', 'orbit', 'track', 'cinema'];
+
+function sanitizeOrbitViewState(raw) {
+  const cameraPreset = (raw && VALID_CAMERA_PRESETS.includes(raw.cameraPreset)) ? raw.cameraPreset : 'chase';
+  const rawZoom = Number(raw?.zoom);
+  const zoom = Number.isFinite(rawZoom) ? Math.max(0.4, Math.min(5.0, rawZoom)) : 1.0;
+  const rawYaw = Number(raw?.userOffset?.yaw);
+  const rawPitch = Number(raw?.userOffset?.pitch);
+  return {
+    cameraPreset,
+    zoom,
+    userOffset: {
+      yaw: Number.isFinite(rawYaw) ? rawYaw : 0.0,
+      pitch: Number.isFinite(rawPitch) ? Math.max(-1.2, Math.min(1.2, rawPitch)) : 0.0
+    }
+  };
+}
+
 export default function SpaceOrbitViewer3D() {
   const React = window.React || window.FBB?.React;
   const { useState, useEffect, useRef } = window.FBB?.hooks || React;
+
+  let dashboard = null;
+  try {
+    dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
+  } catch {
+    dashboard = null;
+  }
+  const initialView = sanitizeOrbitViewState(dashboard?.pluginPaneStates?.['sg-orbit-viewer']);
 
   const containerRef = useRef(null);
   const glCanvasRef = useRef(null);
   const hudCanvasRef = useRef(null);
 
   // Camera presets: 'chase', 'nose', 'hero', 'orbit', 'track', 'cinema'
-  const [cameraPreset, setCameraPreset] = useState('chase');
-  const [zoom, setZoom] = useState(1.0);
-  const [userOffset, setUserOffset] = useState({ yaw: 0.0, pitch: 0.0 });
+  const [cameraPreset, setCameraPreset] = useState(() => initialView.cameraPreset);
+  const [zoom, setZoom] = useState(() => initialView.zoom);
+  const [userOffset, setUserOffset] = useState(() => initialView.userOffset);
   const [cinemaIndex, setCinemaIndex] = useState(0);
 
   const [telemetry, setTelemetry] = useState({
@@ -85,6 +111,44 @@ export default function SpaceOrbitViewer3D() {
   });
 
   const isTimeTravelRef = useRef(false);
+  const lastRevisionRef = useRef(dashboard?.paneStateRevision ?? 0);
+  const suppressPublishRef = useRef(false);
+  const isFirstMountRef = useRef(true);
+
+  // Restore cameraPreset / zoom / userOffset when saved layout loads or Reset Layout runs
+  useEffect(() => {
+    const rev = dashboard?.paneStateRevision ?? 0;
+    if (rev === lastRevisionRef.current) return;
+    lastRevisionRef.current = rev;
+    const restored = sanitizeOrbitViewState(dashboard?.pluginPaneStates?.['sg-orbit-viewer']);
+    suppressPublishRef.current = true;
+    stateRef.current.trackAnchor = null;
+    setCameraPreset(restored.cameraPreset);
+    setZoom(restored.zoom);
+    setUserOffset(restored.userOffset);
+  }, [dashboard?.paneStateRevision, dashboard?.pluginPaneStates]);
+
+  // Publish cameraPreset / zoom / userOffset to F-BB generic DPPA layout state (debounced)
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    if (suppressPublishRef.current) {
+      suppressPublishRef.current = false;
+      return;
+    }
+    const updater = dashboard?.updatePluginPaneState;
+    if (typeof updater !== 'function') return;
+    const timer = setTimeout(() => {
+      updater('sg-orbit-viewer', {
+        cameraPreset,
+        zoom,
+        userOffset: { yaw: userOffset.yaw, pitch: userOffset.pitch }
+      });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [cameraPreset, zoom, userOffset, dashboard?.updatePluginPaneState]);
 
   // Unified WebSocket Telemetry Bus (scenario:telemetry) with time-travel & fallback
   useEffect(() => {
@@ -98,12 +162,7 @@ export default function SpaceOrbitViewer3D() {
       }
     };
 
-    let sock = window.FBB?.socket;
-    if (!sock && window.FBB?.useDashboard) {
-      try {
-        sock = window.FBB.useDashboard().socket;
-      } catch (e) {}
-    }
+    const sock = window.FBB?.socket || dashboard?.socket;
 
     const onLiveTelemetry = (data) => {
       // INTERLOCK: Discard incoming live packets while Time-Travel is active

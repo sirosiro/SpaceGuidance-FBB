@@ -7,8 +7,8 @@
                     "type": "leaf",
                     "data": {
                         "views": [
-                            "registerMonitor",
-                            "dtsVisualizer"
+                            "dtsVisualizer",
+                            "registerMonitor"
                         ],
                         "activeView": "registerMonitor",
                         "id": "4"
@@ -22,8 +22,8 @@
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "sg-orbit-viewer",
-                                    "sg-pilot-editor"
+                                    "sg-pilot-editor",
+                                    "sg-orbit-viewer"
                                 ],
                                 "activeView": "sg-orbit-viewer",
                                 "id": "5"
@@ -52,23 +52,23 @@
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "chaosEngine"
-                                ],
-                                "activeView": "chaosEngine",
-                                "id": "1"
-                            },
-                            "size": 725
-                        },
-                        {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
                                     "sg-telemetry-gauge"
                                 ],
                                 "activeView": "sg-telemetry-gauge",
                                 "id": "6"
                             },
-                            "size": 435
+                            "size": 440
+                        },
+                        {
+                            "type": "leaf",
+                            "data": {
+                                "views": [
+                                    "chaosEngine"
+                                ],
+                                "activeView": "chaosEngine",
+                                "id": "1"
+                            },
+                            "size": 720
                         }
                     ],
                     "size": 432
@@ -92,14 +92,6 @@
         "orientation": "HORIZONTAL"
     },
     "panels": {
-        "registerMonitor": {
-            "id": "registerMonitor",
-            "contentComponent": "registerMonitor",
-            "params": {
-                "_componentName": "registerMonitor"
-            },
-            "title": "Registers"
-        },
         "dtsVisualizer": {
             "id": "dtsVisualizer",
             "contentComponent": "dtsVisualizer",
@@ -108,13 +100,13 @@
             },
             "title": "DTS Visualizer & AI"
         },
-        "sg-orbit-viewer": {
-            "id": "sg-orbit-viewer",
-            "contentComponent": "sg-orbit-viewer",
+        "registerMonitor": {
+            "id": "registerMonitor",
+            "contentComponent": "registerMonitor",
             "params": {
-                "_componentName": "sg-orbit-viewer"
+                "_componentName": "registerMonitor"
             },
-            "title": "SG 3D Cyber Orbit Viewer"
+            "title": "Registers"
         },
         "sg-pilot-editor": {
             "id": "sg-pilot-editor",
@@ -123,6 +115,14 @@
                 "_componentName": "sg-pilot-editor"
             },
             "title": "SG Pilot Code Editor"
+        },
+        "sg-orbit-viewer": {
+            "id": "sg-orbit-viewer",
+            "contentComponent": "sg-orbit-viewer",
+            "params": {
+                "_componentName": "sg-orbit-viewer"
+            },
+            "title": "SG 3D Cyber Orbit Viewer"
         },
         "registerTracer": {
             "id": "registerTracer",
@@ -141,6 +141,14 @@
             },
             "title": "UART: uart0"
         },
+        "sg-telemetry-gauge": {
+            "id": "sg-telemetry-gauge",
+            "contentComponent": "sg-telemetry-gauge",
+            "params": {
+                "_componentName": "sg-telemetry-gauge"
+            },
+            "title": "SG Telemetry & C&W"
+        },
         "chaosEngine": {
             "id": "chaosEngine",
             "contentComponent": "chaosEngine",
@@ -156,17 +164,9 @@
                 "_componentName": "sg-chaos-fdir"
             },
             "title": "SG Chaos FDIR & Scorecard"
-        },
-        "sg-telemetry-gauge": {
-            "id": "sg-telemetry-gauge",
-            "contentComponent": "sg-telemetry-gauge",
-            "params": {
-                "_componentName": "sg-telemetry-gauge"
-            },
-            "title": "SG Telemetry & C&W"
         }
     },
-    "activeGroup": "6",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
@@ -313,6 +313,16 @@
             "vfpga_reg_EVENT_STR_13": true,
             "vfpga_reg_EVENT_STR_14": true,
             "vfpga_reg_EVENT_STR_15": true
+        },
+        "panes": {
+            "sg-orbit-viewer": {
+                "cameraPreset": "chase",
+                "zoom": 1,
+                "userOffset": {
+                    "yaw": 0,
+                    "pitch": 0
+                }
+            }
         }
     }
 }
