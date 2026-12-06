@@ -25,6 +25,57 @@ void axi_write(Vspace_guidance_top* top, uint32_t addr, uint32_t data) {
     top->s_axi_bready = 0;
 }
 
+void axi_write_aw_first(Vspace_guidance_top* top, uint32_t addr, uint32_t data, int gap_cycles) {
+    top->s_axi_awaddr = addr;
+    top->s_axi_awvalid = 1;
+    top->s_axi_wvalid = 0;
+    top->s_axi_wdata = 0;
+    top->s_axi_bready = 0;
+    while (!top->s_axi_awready) tick(top);
+    tick(top);
+    top->s_axi_awvalid = 0;
+    top->s_axi_awaddr = 0xFF; // Scramble address bus to prove latch retention
+    for (int i = 0; i < gap_cycles; ++i) {
+        assert(!top->s_axi_bvalid && "BVALID asserted before W channel arrived!");
+        tick(top);
+    }
+    top->s_axi_wdata = data;
+    top->s_axi_wvalid = 1;
+    while (!top->s_axi_wready) tick(top);
+    tick(top);
+    top->s_axi_wvalid = 0;
+    top->s_axi_wdata = 0;
+    while (!top->s_axi_bvalid) tick(top);
+    top->s_axi_bready = 1;
+    tick(top);
+    top->s_axi_bready = 0;
+}
+
+void axi_write_w_first(Vspace_guidance_top* top, uint32_t addr, uint32_t data, int gap_cycles) {
+    top->s_axi_awvalid = 0;
+    top->s_axi_awaddr = 0xFF;
+    top->s_axi_wdata = data;
+    top->s_axi_wvalid = 1;
+    top->s_axi_bready = 0;
+    while (!top->s_axi_wready) tick(top);
+    tick(top);
+    top->s_axi_wvalid = 0;
+    top->s_axi_wdata = 0xDEADBEEF; // Scramble data bus to prove latch retention
+    for (int i = 0; i < gap_cycles; ++i) {
+        assert(!top->s_axi_bvalid && "BVALID asserted before AW channel arrived!");
+        tick(top);
+    }
+    top->s_axi_awaddr = addr;
+    top->s_axi_awvalid = 1;
+    while (!top->s_axi_awready) tick(top);
+    tick(top);
+    top->s_axi_awvalid = 0;
+    while (!top->s_axi_bvalid) tick(top);
+    top->s_axi_bready = 1;
+    tick(top);
+    top->s_axi_bready = 0;
+}
+
 uint32_t axi_read(Vspace_guidance_top* top, uint32_t addr) {
     top->s_axi_araddr = addr;
     top->s_axi_arvalid = 1;
@@ -212,6 +263,17 @@ int main(int argc, char** argv) {
     status = axi_read(top, 0x04);
     assert((status & 0x04) == 0 && "FAULT_CLEAR failed to clear SEU alert!");
     std::cout << "  ✓ FAULT_CLEAR Recovery Verified!" << std::endl;
+
+    std::cout << "[TEST] 8. AXI4-Lite Staggered AW/W Handshake (AW-first & W-first)" << std::endl;
+    axi_write_aw_first(top, 0x20, 0x00018000, 3); // SAFETY_LIMIT = 1.5
+    assert(axi_read(top, 0x20) == 0x00018000 && "AW-first staggered write mismatch!");
+    axi_write_w_first(top, 0x44, 0x00000003, 4); // ACTUATOR_MODE = 3
+    assert(axi_read(top, 0x44) == 0x00000003 && "W-first staggered write mismatch!");
+    axi_write_aw_first(top, 0x10, 0x00004000, 2); // THRUST_CMD_X = 0.25
+    tick(top);
+    assert(axi_read(top, 0x10) == 0x00004000 && "AW-first command write mismatch!");
+    assert((axi_read(top, 0x04) & 0x04) == 0 && "SEU false alarm on staggered write!");
+    std::cout << "  ✓ Staggered AXI4-Lite AW/W Independent Latching Verified!" << std::endl;
 
     delete top;
     std::cout << "==========================================================" << std::endl;

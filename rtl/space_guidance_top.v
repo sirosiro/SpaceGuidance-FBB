@@ -154,15 +154,27 @@ module space_guidance_top #(
     reg        fault_clear_pulse;
     reg        command_write_pulse;
 
-    // AXI handshakes
-    reg        bvalid_reg;
-    reg        arready_reg;
-    reg        rvalid_reg;
-    reg [31:0] rdata_reg;
+    // AXI handshakes (independent AW/W channel latching per AMBA AXI4-Lite)
+    reg                               aw_latched;
+    reg [C_S_AXI_ADDR_WIDTH-1 : 0]    awaddr_latched;
+    reg                               w_latched;
+    reg [31:0]                        wdata_latched;
+    reg                               bvalid_reg;
+    reg                               arready_reg;
+    reg                               rvalid_reg;
+    reg [31:0]                        rdata_reg;
 
-    wire write_ready_ok = s_axi_aresetn && (!bvalid_reg || s_axi_bready);
-    assign s_axi_awready = write_ready_ok;
-    assign s_axi_wready  = write_ready_ok;
+    wire write_chan_open = s_axi_aresetn && (!bvalid_reg || s_axi_bready);
+    wire aw_ready_sig    = write_chan_open && !aw_latched;
+    wire w_ready_sig     = write_chan_open && !w_latched;
+    wire aw_handshake    = s_axi_awvalid && aw_ready_sig;
+    wire w_handshake     = s_axi_wvalid  && w_ready_sig;
+    wire write_commit    = (aw_latched || aw_handshake) && (w_latched || w_handshake);
+    wire [C_S_AXI_ADDR_WIDTH-1 : 0] write_addr_eff = aw_latched ? awaddr_latched : s_axi_awaddr;
+    wire [31:0]                     write_data_eff = w_latched  ? wdata_latched  : s_axi_wdata;
+
+    assign s_axi_awready = aw_ready_sig;
+    assign s_axi_wready  = w_ready_sig;
     assign s_axi_bvalid  = bvalid_reg;
     assign s_axi_bresp   = 2'b00; // OKAY
     assign s_axi_arready = arready_reg;
@@ -326,9 +338,13 @@ module space_guidance_top #(
 
     assign reg_peek_data_o = read_reg_fn(reg_peek_addr_i);
 
-    // Single-cycle AXI4-Lite Write logic
+    // AXI4-Lite Write logic (supports simultaneous and staggered AW/W arrival)
     always @(posedge s_axi_aclk or negedge s_axi_aresetn) begin
         if (!s_axi_aresetn) begin
+            aw_latched          <= 1'b0;
+            awaddr_latched      <= {C_S_AXI_ADDR_WIDTH{1'b0}};
+            w_latched           <= 1'b0;
+            wdata_latched       <= 32'd0;
             bvalid_reg          <= 1'b0;
             reg_cr_ctrl         <= 32'd0;
             reg_thrust_cmd_x    <= 32'd0;
@@ -352,31 +368,43 @@ module space_guidance_top #(
             fault_clear_pulse   <= 1'b0;
             command_write_pulse <= 1'b0;
 
-            if (s_axi_awvalid && s_axi_awready && s_axi_wvalid && s_axi_wready) begin
+            if (write_commit) begin
+                aw_latched <= 1'b0;
+                w_latched  <= 1'b0;
                 bvalid_reg <= 1'b1;
-                case (s_axi_awaddr)
+                case (write_addr_eff)
                     ADDR_CR_CTRL: begin
-                        reg_cr_ctrl       <= {s_axi_wdata[31:3], 1'b0, s_axi_wdata[1:0]};
-                        fault_clear_pulse <= s_axi_wdata[2];
+                        reg_cr_ctrl       <= {write_data_eff[31:3], 1'b0, write_data_eff[1:0]};
+                        fault_clear_pulse <= write_data_eff[2];
                     end
-                    ADDR_THRUST_CMD_X:     begin reg_thrust_cmd_x    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_THRUST_CMD_Y:     begin reg_thrust_cmd_y    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_THRUST_CMD_Z:     begin reg_thrust_cmd_z    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_TORQUE_CMD:       begin reg_torque_cmd_z    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_SAFETY_LIMIT:     reg_safety_limit    <= s_axi_wdata;
-                    ADDR_WATCHDOG_KICK:    wdg_kick_pulse      <= (s_axi_wdata != 32'd0);
-                    ADDR_CHAOS_FAULT_INJ:  reg_chaos_fault_inj <= s_axi_wdata;
-                    ADDR_WHEEL_TORQUE_CMD: begin reg_wheel_torque_z  <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_TORQUE_CMD_X:     begin reg_torque_cmd_x    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_TORQUE_CMD_Y:     begin reg_torque_cmd_y    <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_WHEEL_TORQUE_X:   begin reg_wheel_torque_x  <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_WHEEL_TORQUE_Y:   begin reg_wheel_torque_y  <= s_axi_wdata; command_write_pulse <= 1'b1; end
-                    ADDR_RCS_PULSE_MASK:   begin reg_rcs_pulse_mask  <= s_axi_wdata[11:0]; command_write_pulse <= 1'b1; end
-                    ADDR_ACTUATOR_MODE:    reg_actuator_mode   <= s_axi_wdata;
+                    ADDR_THRUST_CMD_X:     begin reg_thrust_cmd_x    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_THRUST_CMD_Y:     begin reg_thrust_cmd_y    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_THRUST_CMD_Z:     begin reg_thrust_cmd_z    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_TORQUE_CMD:       begin reg_torque_cmd_z    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_SAFETY_LIMIT:     reg_safety_limit    <= write_data_eff;
+                    ADDR_WATCHDOG_KICK:    wdg_kick_pulse      <= (write_data_eff != 32'd0);
+                    ADDR_CHAOS_FAULT_INJ:  reg_chaos_fault_inj <= write_data_eff;
+                    ADDR_WHEEL_TORQUE_CMD: begin reg_wheel_torque_z  <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_TORQUE_CMD_X:     begin reg_torque_cmd_x    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_TORQUE_CMD_Y:     begin reg_torque_cmd_y    <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_WHEEL_TORQUE_X:   begin reg_wheel_torque_x  <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_WHEEL_TORQUE_Y:   begin reg_wheel_torque_y  <= write_data_eff; command_write_pulse <= 1'b1; end
+                    ADDR_RCS_PULSE_MASK:   begin reg_rcs_pulse_mask  <= write_data_eff[11:0]; command_write_pulse <= 1'b1; end
+                    ADDR_ACTUATOR_MODE:    reg_actuator_mode   <= write_data_eff;
                     default: ;
                 endcase
-            end else if (s_axi_bready && bvalid_reg) begin
-                bvalid_reg <= 1'b0;
+            end else begin
+                if (aw_handshake) begin
+                    aw_latched     <= 1'b1;
+                    awaddr_latched <= s_axi_awaddr;
+                end
+                if (w_handshake) begin
+                    w_latched     <= 1'b1;
+                    wdata_latched <= s_axi_wdata;
+                end
+                if (s_axi_bready && bvalid_reg) begin
+                    bvalid_reg <= 1'b0;
+                end
             end
         end
     end
@@ -388,7 +416,7 @@ module space_guidance_top #(
             rvalid_reg  <= 1'b0;
             rdata_reg   <= 32'd0;
         end else begin
-            if (~arready_reg && s_axi_arvalid) begin
+            if (~arready_reg && s_axi_arvalid && (~rvalid_reg || s_axi_rready)) begin
                 arready_reg <= 1'b1;
             end else begin
                 arready_reg <= 1'b0;

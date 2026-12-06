@@ -43,26 +43,26 @@ F-BB および SG-FBB の上流（オリジナル）リポジトリは、**特�
 
 ## 3. 実機展開前に RTL 側で対処・確認すべき事項
 
-現行の [`rtl/space_guidance_top.v`](../rtl/space_guidance_top.v) は Verilator Co-Simulation において全回帰テストを通過していますが、実機 Zynq / Kria の AXI Interconnect および実クロック環境へ投入する際は、下流リポジトリにて以下の 2 点を優先的に点検・改修してください。
+現行の [`rtl/space_guidance_top.v`](../rtl/space_guidance_top.v) は AMBA AXI4-Lite の非同時到着ハンドシェイクを上流で標準サポートし、Verilator Co-Simulation において全回帰テストを通過しています。実機 Zynq / Kria の AXI Interconnect および実クロック環境へ投入する際は、下流リポジトリにて以下の 2 点を確認・調整してください。
 
-### 3.1 AXI4-Lite Write チャネルの非同時到着対応（`space_guidance_top.v` 355行目）
+### 3.1 AXI4-Lite Write チャネルの非同時到着対応（上流 IP にて実装・検証済み）
 
-* **現状の挙動**:
-  [`rtl/space_guidance_top.v`](../rtl/space_guidance_top.v#L355) の書き込みロジックは `if (s_axi_awvalid && s_axi_awready && s_axi_wvalid && s_axi_wready)` と記述されており、Write Address（`AW`）と Write Data（`W`）が**同一クロックサイクルに同時成立する前提**になっています。
-* **実機でのリスク**:
-  Zynq PS 側の AXI SmartConnect / AXI Interconnect 経由では、`AWVALID` と `WVALID` の到達タイミングが 1〜数サイクルずれるトランザクションが標準的に発生し、書き込みがハングする恐れがあります。
-* **下流での推奨対応**:
-  `AW` チャネルと `W` チャネルをそれぞれ独立したラッチ（アドレス保持・データ保持フラグ）へ分離し、両方が揃ったタイミングでレジスタ書き込みおよび `BVALID` 応答を返す標準的な AXI4-Lite スレーブステートマシンへ改修した上で、Vivado AXI VIP（Verification IP）によるプロトコルチェッカを通してください。あわせて Read チャネル（`s_axi_arvalid` / `s_axi_rready`）の連続トランザクションも AXI VIP で検証することを推奨します。
+* **上流実装済み仕様**:
+  [`rtl/space_guidance_top.v`](../rtl/space_guidance_top.v) では、`AW` チャネル（`aw_latched` / `awaddr_latched`）と `W` チャネル（`w_latched` / `wdata_latched`）を独立してラッチし、両者が揃った時点でレジスタ書き込みおよび `BVALID` 応答を発行するステートマシンを実装済みです。`AW` と `W` の同時到着・`AW` 先行・`W` 先行のいずれにも対応し、`tests/test_rtl_top.cpp` で検証されています。
+* **下流での推奨確認**:
+  ターゲット環境の AXI SmartConnect / AXI Interconnect（`s_axi_bready` / `s_axi_rready` のバックプレッシャや連続バーストを含む）へ接続する際は、Vivado AXI VIP（Verification IP）によるプロトコルチェッカで整合性を最終確認してください。
 
-### 3.2 実クロック基準でのウォッチドッグ周期調整（`space_guidance_top.v` 8行目）
+### 3.2 実クロック基準でのウォッチドッグ周期設定 (`WATCHDOG_TIMEOUT_CYCLES`)
 
 * **現状の挙動**:
-  `WATCHDOG_TIMEOUT_CYCLES` のデフォルト値は `32'd1000000`（`s_axi_aclk = 100 MHz` 前提で **実時間 10 ms**）に設定されています。
-  一方、F-BB シミュレーション用ラッパー（`scenario/*/vfpga_top.v`）では `50000` サイクルを使用し、10 ms ステップあたり 256 クロックのみ進むため実時間換算で約 1.95 秒の猶予があります。
-* **実機でのリスク**:
-  実機 100 MHz クロック上で Linux ユーザー空間の Python ループ（例: 50 Hz = 20 ms 周期）を動かすと、1 周期の完了前あるいは OS スケジューリングのジッターにより即座に `WDG_TIMEOUT` が発動します。
-* **下流での推奨対応**:
-  下流環境の実クロック周波数と制御周期・OS ジッター許容幅に合わせて `WATCHDOG_TIMEOUT_CYCLES` パラメータを引き上げる（例: 100 MHz で 100 ms 猶予なら `32'd10000000`）か、または [`avionics_rs`](../avionics_rs)（`rlib`）を用いてリアルタイム優先度付き Rust スレッドから高周期で `WATCHDOG_KICK`（`0x24`）を更新する設計を選択してください。
+  `WATCHDOG_TIMEOUT_CYCLES` のデフォルト値は `32'd1000000`（`s_axi_aclk = 100 MHz` 前提で **実時間 10 ms**）に設定されています。実機 100 MHz クロック上で Linux ユーザー空間の Python ループ（例: 50 Hz = 20 ms 周期）をそのまま動かすと、制御周期や OS スケジューリングのジッターにより `WDG_TIMEOUT` が発動します。
+* **インスタンス化時の推奨値テーブル**:
+
+| 実行環境 / ターゲット構成 | 想定 `s_axi_aclk` | 推奨 `WATCHDOG_TIMEOUT_CYCLES` | 実時間タイムアウト目安 | 選定理由と運用方針 |
+| :--- | :---: | :---: | :---: | :--- |
+| **F-BB シミュレーション** (`scenario/*/vfpga_top.v`) | 256 clk / 10ms ステップ | `32'd50000` | 約 1.95 秒<br>(`50000 / 256 × 10ms`) | 非リアルタイムや Python 制御テストでも余裕を持って安全動作し、意図的な Kick 停止で即 WDT 検証が可能 |
+| **実機 100 MHz + Linux Python 制御** (`pilot.py` + `ctypes`) | 100 MHz | `32'd10000000` 〜 `32'd20000000` | 100 ms 〜 200 ms | 50 Hz (20 ms) 制御ループ＋非リアルタイム OS のスケジューリングジッターを吸収する安全マージン |
+| **実機 100 MHz + Cortex-R5 / Rust RT スレッド** (`avionics_rs` `rlib`) | 100 MHz | `32'd1000000` (既定) 〜 `32'd2000000` | 10 ms 〜 20 ms | 決定論的リアルタイム実行系から 1〜5 ms 周期で `WATCHDOG_KICK` (`0x24`) を更新できるため高感度監視が可能 |
 
 ---
 
