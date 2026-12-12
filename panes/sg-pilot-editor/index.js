@@ -8,6 +8,7 @@ const aiSessionStore = {
   chatMessages: [],       // [{ id, role: 'user'|'assistant'|'system-notice', content, apiContent?, model?, timestamp }]
   aiBarOpen: false,       // Web AI / Copilot bar or Ollama split panel open state
   aiSplitRatio: 0.56,     // Left editor width fraction in Ollama split mode (0.35 ~ 0.75)
+  markdownPreview: true,  // Render assistant Markdown (Preview) vs plain source (Raw)
   prevCodeBeforeAi: null, // 1-step Undo snapshot before last AI Smart Apply
   aiIncludeTelemetry: true,
   aiIncludeTrace: false,
@@ -47,16 +48,18 @@ function loadAiPrefs() {
       const parsed = JSON.parse(raw);
       return {
         provider: ['gemini', 'chatgpt', 'ollama'].includes(parsed.provider) ? parsed.provider : 'gemini',
-        ollamaModel: typeof parsed.ollamaModel === 'string' ? parsed.ollamaModel : ''
+        ollamaModel: typeof parsed.ollamaModel === 'string' ? parsed.ollamaModel : '',
+        markdownPreview: parsed.markdownPreview !== false
       };
     }
   } catch (e) {}
-  return { provider: 'gemini', ollamaModel: '' };
+  return { provider: 'gemini', ollamaModel: '', markdownPreview: true };
 }
 
 function saveAiPrefs(prefs) {
   try {
-    localStorage.setItem(AI_PREFS_KEY, JSON.stringify(prefs));
+    const prev = loadAiPrefs();
+    localStorage.setItem(AI_PREFS_KEY, JSON.stringify({ ...prev, ...prefs }));
   } catch (e) {}
 }
 
@@ -540,6 +543,318 @@ function parseChatSegments(raw) {
   return segments;
 }
 
+// =============================================================================
+// Lightweight Zero-Dependency Markdown Renderer (GFM Tables, Lists, Inline)
+// =============================================================================
+function renderInlineMarkdown(text, keyPrefix = 'inl') {
+  if (!text) return null;
+  const nodes = [];
+  // Order: inline code -> links -> bold+italic -> bold -> italic -> strikethrough
+  const tokenRe = /(`[^`\n]+`)|(\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))|(\*\*\*[^\s*](?:[^*\n]*?[^\s*])?\*\*\*)|(\*\*[^\s*](?:[^*\n]*?[^\s*])?\*\*|__[^\s_](?:[^_\n]*?[^\s_])?__)|(\*[^\s*](?:[^*\n]*?[^\s*])?\*)|(~~[^\s~](?:[^~\n]*?[^\s~])?~~)/g;
+  let lastIdx = 0;
+  let match;
+  let partIdx = 0;
+
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      nodes.push(text.slice(lastIdx, match.index));
+    }
+    const k = `${keyPrefix}-${partIdx++}`;
+    if (match[1]) {
+      nodes.push(React.createElement('code', {
+        key: k,
+        style: {
+          background: '#0f172a',
+          border: '1px solid #334155',
+          borderRadius: '4px',
+          padding: '0 4px',
+          fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+          fontSize: '11px',
+          color: '#7dd3fc'
+        }
+      }, match[1].slice(1, -1)));
+    } else if (match[2]) {
+      nodes.push(React.createElement('a', {
+        key: k,
+        href: match[4],
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        style: { color: '#38bdf8', textDecoration: 'underline', wordBreak: 'break-all' }
+      }, match[3]));
+    } else if (match[5]) {
+      const inner = match[5].slice(3, -3);
+      nodes.push(React.createElement('strong', {
+        key: k,
+        style: { color: '#f8fafc', fontWeight: 700, fontStyle: 'italic' }
+      }, renderInlineMarkdown(inner, `${k}-bi`)));
+    } else if (match[6]) {
+      const inner = match[6].slice(2, -2);
+      nodes.push(React.createElement('strong', {
+        key: k,
+        style: { color: '#f8fafc', fontWeight: 700 }
+      }, renderInlineMarkdown(inner, `${k}-b`)));
+    } else if (match[7]) {
+      const inner = match[7].slice(1, -1);
+      nodes.push(React.createElement('em', {
+        key: k,
+        style: { color: '#cbd5e1', fontStyle: 'italic' }
+      }, renderInlineMarkdown(inner, `${k}-i`)));
+    } else if (match[8]) {
+      const inner = match[8].slice(2, -2);
+      nodes.push(React.createElement('del', {
+        key: k,
+        style: { color: '#64748b' }
+      }, renderInlineMarkdown(inner, `${k}-d`)));
+    }
+    lastIdx = match.index + match[0].length;
+  }
+  if (lastIdx < text.length) {
+    nodes.push(text.slice(lastIdx));
+  }
+  return nodes.length === 1 ? nodes[0] : nodes;
+}
+
+function splitMarkdownTableRow(line) {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1);
+  const cells = [];
+  let cur = '';
+  let inCode = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '\\' && i + 1 < trimmed.length && trimmed[i + 1] === '|') {
+      cur += '|';
+      i++;
+      continue;
+    }
+    if (ch === '`') inCode = !inCode;
+    if (ch === '|' && !inCode) {
+      cells.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function isTableSeparatorLine(line) {
+  if (!line || !line.includes('|')) return false;
+  const cells = splitMarkdownTableRow(line);
+  return cells.length >= 1 && cells.every(c => /^:?-{2,}:?$/.test(c));
+}
+
+function parseTableAlignments(sepLine) {
+  return splitMarkdownTableRow(sepLine).map(c => {
+    const left = c.startsWith(':');
+    const right = c.endsWith(':');
+    if (left && right) return 'center';
+    if (right) return 'right';
+    return 'left';
+  });
+}
+
+function renderMarkdownText(rawText, keyPrefix = 'md') {
+  if (!rawText) return null;
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const blocks = [];
+  let i = 0;
+  let bIdx = 0;
+
+  const isHeading = (l) => /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.test(l);
+  const isHr = (l) => /^\s*(?:---+|===+|\*\*\*+)\s*$/.test(l);
+  const isQuote = (l) => /^\s*>\s?/.test(l);
+  const isUl = (l) => /^\s*[-*+]\s+/.test(l);
+  const isOl = (l) => /^\s*\d+\.\s+/.test(l);
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    const bk = `${keyPrefix}-${bIdx++}`;
+
+    // 1. Heading (# .. ######)
+    const hMatch = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (hMatch) {
+      const level = hMatch[1].length;
+      const stylesByLevel = {
+        1: { fontSize: '14.5px', fontWeight: 700, color: '#f8fafc', margin: '8px 0 5px 0', paddingBottom: '4px', borderBottom: '1px solid #334155' },
+        2: { fontSize: '13.5px', fontWeight: 700, color: '#7dd3fc', margin: '8px 0 4px 0', paddingBottom: '3px', borderBottom: '1px solid #1e293b' },
+        3: { fontSize: '12.5px', fontWeight: 700, color: '#93c5fd', margin: '7px 0 3px 0' },
+        4: { fontSize: '12px', fontWeight: 700, color: '#cbd5e1', margin: '6px 0 3px 0' },
+        5: { fontSize: '11.5px', fontWeight: 700, color: '#cbd5e1', margin: '5px 0 2px 0' },
+        6: { fontSize: '11px', fontWeight: 700, color: '#94a3b8', margin: '5px 0 2px 0' }
+      };
+      blocks.push(React.createElement(`h${level}`, {
+        key: bk,
+        style: stylesByLevel[level]
+      }, renderInlineMarkdown(hMatch[2], `${bk}-h`)));
+      i++;
+      continue;
+    }
+
+    // 2. Horizontal Rule
+    if (isHr(line)) {
+      blocks.push(React.createElement('hr', {
+        key: bk,
+        style: { border: 'none', borderTop: '1px solid #334155', margin: '8px 0' }
+      }));
+      i++;
+      continue;
+    }
+
+    // 3. GFM Pipe Table
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1])) {
+      const headers = splitMarkdownTableRow(line);
+      const aligns = parseTableAlignments(lines[i + 1]);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|') && !isHeading(lines[i])) {
+        rows.push(splitMarkdownTableRow(lines[i]));
+        i++;
+      }
+      blocks.push(React.createElement('div', {
+        key: bk,
+        style: {
+          overflowX: 'auto',
+          margin: '6px 0',
+          borderRadius: '6px',
+          border: '1px solid #334155',
+          background: '#0b1120'
+        }
+      },
+        React.createElement('table', {
+          style: {
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: '11px',
+            lineHeight: '1.45'
+          }
+        },
+          React.createElement('thead', null,
+            React.createElement('tr', { style: { background: '#1e293b', borderBottom: '1px solid #334155' } },
+              headers.map((hCell, cIdx) => React.createElement('th', {
+                key: `${bk}-th-${cIdx}`,
+                style: {
+                  padding: '5px 8px',
+                  textAlign: aligns[cIdx] || 'left',
+                  fontWeight: 700,
+                  color: '#f1f5f9',
+                  borderRight: cIdx < headers.length - 1 ? '1px solid #334155' : 'none',
+                  whiteSpace: 'nowrap'
+                }
+              }, renderInlineMarkdown(hCell, `${bk}-thc-${cIdx}`)))
+            )
+          ),
+          React.createElement('tbody', null,
+            rows.map((row, rIdx) => React.createElement('tr', {
+              key: `${bk}-tr-${rIdx}`,
+              style: {
+                background: rIdx % 2 === 0 ? '#0b1120' : '#0f172a',
+                borderTop: '1px solid #1e293b'
+              }
+            },
+              headers.map((_, cIdx) => React.createElement('td', {
+                key: `${bk}-td-${rIdx}-${cIdx}`,
+                style: {
+                  padding: '5px 8px',
+                  textAlign: aligns[cIdx] || 'left',
+                  color: '#cbd5e1',
+                  borderRight: cIdx < headers.length - 1 ? '1px solid #1e293b' : 'none',
+                  verticalAlign: 'top'
+                }
+              }, renderInlineMarkdown(row[cIdx] ?? '', `${bk}-tdc-${rIdx}-${cIdx}`)))
+            ))
+          )
+        )
+      ));
+      continue;
+    }
+
+    // 4. Blockquote (> ...)
+    if (isQuote(line)) {
+      const qLines = [];
+      while (i < lines.length && isQuote(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      blocks.push(React.createElement('blockquote', {
+        key: bk,
+        style: {
+          margin: '6px 0',
+          padding: '5px 10px',
+          borderLeft: '3px solid #38bdf8',
+          background: '#0f172a',
+          borderRadius: '0 4px 4px 0',
+          color: '#cbd5e1'
+        }
+      }, renderMarkdownText(qLines.join('\n'), `${bk}-q`)));
+      continue;
+    }
+
+    // 5. Unordered or Ordered List
+    if (isUl(line) || isOl(line)) {
+      const ordered = isOl(line);
+      const items = [];
+      let startNum = 1;
+      if (ordered) {
+        const firstM = line.match(/^\s*(\d+)\.\s+/);
+        if (firstM) startNum = parseInt(firstM[1], 10) || 1;
+      }
+      while (i < lines.length && (ordered ? isOl(lines[i]) : isUl(lines[i]))) {
+        const curIndent = (lines[i].match(/^(\s*)/) || ['', ''])[1].length;
+        const itemText = lines[i].replace(ordered ? /^\s*\d+\.\s+/ : /^\s*[-*+]\s+/, '');
+        const contLines = [itemText];
+        i++;
+        // Capture indented continuation lines belonging to this list item
+        while (i < lines.length && lines[i].trim() && !isHeading(lines[i]) && !isHr(lines[i]) &&
+               !isQuote(lines[i]) && !isUl(lines[i]) && !isOl(lines[i]) &&
+               ((lines[i].match(/^(\s*)/) || ['', ''])[1].length > curIndent || /^\s{2,}/.test(lines[i]))) {
+          contLines.push(lines[i].trim());
+          i++;
+        }
+        items.push(contLines.join(' '));
+      }
+      blocks.push(React.createElement(ordered ? 'ol' : 'ul', {
+        key: bk,
+        start: ordered && startNum !== 1 ? startNum : undefined,
+        style: {
+          margin: '4px 0 6px 0',
+          paddingLeft: '20px',
+          color: '#e2e8f0'
+        }
+      }, items.map((itemStr, lIdx) => React.createElement('li', {
+        key: `${bk}-li-${lIdx}`,
+        style: { marginBottom: '3px', wordBreak: 'break-word' }
+      }, renderInlineMarkdown(itemStr, `${bk}-lic-${lIdx}`)))));
+      continue;
+    }
+
+    // 6. Paragraph (collect until blank line or next structural block)
+    const pLines = [];
+    while (i < lines.length && lines[i].trim() && !isHeading(lines[i]) && !isHr(lines[i]) &&
+           !isQuote(lines[i]) && !isUl(lines[i]) && !isOl(lines[i]) &&
+           !(lines[i].includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1]))) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    blocks.push(React.createElement('p', {
+      key: bk,
+      style: { margin: '0 0 6px 0', wordBreak: 'break-word' }
+    }, pLines.map((pl, pIdx) => React.createElement(React.Fragment, { key: `${bk}-pl-${pIdx}` },
+      pIdx > 0 ? React.createElement('br') : null,
+      renderInlineMarkdown(pl, `${bk}-plc-${pIdx}`)
+    ))));
+  }
+
+  return blocks;
+}
+
 function formatTelemetrySummary(tlm) {
   if (!tlm || typeof tlm !== 'object') return '';
   const fmt = (v, digits = 2) => (typeof v === 'number' && !isNaN(v)) ? v.toFixed(digits) : '-';
@@ -879,6 +1194,8 @@ export default function PilotCodeEditor() {
   const [aiInitializing, setAiInitializing] = useState(false);
   const [ollamaSession, setOllamaSession] = useState(aiSessionStore.ollamaSession);
   const [aiSplitRatio, setAiSplitRatio] = useState(aiSessionStore.aiSplitRatio);
+  const [markdownPreview, setMarkdownPreview] = useState(initialPrefs.markdownPreview);
+  const [rawOverrideMap, setRawOverrideMap] = useState({});
   const [prevCodeBeforeAi, setPrevCodeBeforeAi] = useState(aiSessionStore.prevCodeBeforeAi);
   const [hasTelemetry, setHasTelemetry] = useState(() => Boolean(aiSessionStore.latestTelemetry));
   const [webAiOpenMap, setWebAiOpenMap] = useState(() => ({
@@ -933,6 +1250,7 @@ export default function PilotCodeEditor() {
   useEffect(() => { aiSessionStore.ollamaSession = ollamaSession; }, [ollamaSession]);
   useEffect(() => { aiSessionStore.aiBarOpen = aiBarOpen; }, [aiBarOpen]);
   useEffect(() => { aiSessionStore.aiSplitRatio = aiSplitRatio; }, [aiSplitRatio]);
+  useEffect(() => { aiSessionStore.markdownPreview = markdownPreview; }, [markdownPreview]);
   useEffect(() => { aiSessionStore.prevCodeBeforeAi = prevCodeBeforeAi; }, [prevCodeBeforeAi]);
   useEffect(() => { aiSessionStore.aiIncludeTelemetry = aiIncludeTelemetry; }, [aiIncludeTelemetry]);
   useEffect(() => { aiSessionStore.aiIncludeTrace = aiIncludeTrace; }, [aiIncludeTrace]);
@@ -3389,7 +3707,29 @@ export default function PilotCodeEditor() {
           }, '↗ ChatGPT'),
           React.createElement('button', {
             onClick: () => {
+              const next = !markdownPreview;
+              setMarkdownPreview(next);
+              setRawOverrideMap({});
+              saveAiPrefs({ markdownPreview: next });
+            },
+            title: markdownPreview
+              ? 'Markdown Preview ON — Click to view Raw Markdown source'
+              : 'Raw Markdown view — Click to render Markdown Preview',
+            style: {
+              background: markdownPreview ? '#0c4a6e' : '#1e293b',
+              color: markdownPreview ? '#7dd3fc' : '#cbd5e1',
+              border: markdownPreview ? '1px solid #0284c7' : '1px solid #334155',
+              borderRadius: '4px',
+              padding: '2px 7px',
+              fontSize: '10px',
+              fontWeight: 'bold',
+              cursor: 'pointer'
+            }
+          }, markdownPreview ? '📖 Preview' : '📝 Raw'),
+          React.createElement('button', {
+            onClick: () => {
               setChatMessages([]);
+              setRawOverrideMap({});
               setOllamaSession(prev => ({ ...prev, turnAnchorIdx: 0 }));
             },
             disabled: aiStreaming || chatMessages.length === 0,
@@ -3458,6 +3798,7 @@ export default function PilotCodeEditor() {
               }, `${msg.content} (${msg.timestamp || ''})`);
             }
             const isUser = msg.role === 'user';
+            const isMsgPreview = !isUser && (rawOverrideMap[msg.id] !== undefined ? !rawOverrideMap[msg.id] : markdownPreview);
             const segments = isUser ? [{ kind: 'text', text: msg.content }] : parseChatSegments(msg.content);
             return React.createElement('div', {
               key: msg.id,
@@ -3472,10 +3813,49 @@ export default function PilotCodeEditor() {
               }
             },
               React.createElement('div', {
-                style: { fontSize: '10px', color: isUser ? '#93c5fd' : '#4ade80', marginBottom: '4px', display: 'flex', justifyContent: 'space-between' }
+                style: { fontSize: '10px', color: isUser ? '#93c5fd' : '#4ade80', marginBottom: '4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }
               },
                 React.createElement('span', null, isUser ? 'You' : `🦙 ${msg.model || ollamaModel}`),
-                React.createElement('span', { style: { color: '#64748b' } }, msg.timestamp || '')
+                React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: '5px' } },
+                  (!isUser && Boolean(msg.content)) && React.createElement('button', {
+                    onClick: () => setRawOverrideMap(prev => {
+                      const curPreview = prev[msg.id] !== undefined ? !prev[msg.id] : markdownPreview;
+                      return { ...prev, [msg.id]: curPreview };
+                    }),
+                    title: isMsgPreview ? 'Show Raw Markdown for this reply' : 'Show Rendered Markdown for this reply',
+                    style: {
+                      background: isMsgPreview ? '#0f172a' : '#1e293b',
+                      color: isMsgPreview ? '#7dd3fc' : '#cbd5e1',
+                      border: '1px solid #334155',
+                      borderRadius: '3px',
+                      padding: '0 5px',
+                      fontSize: '9px',
+                      cursor: 'pointer',
+                      lineHeight: '1.4'
+                    }
+                  }, isMsgPreview ? 'Raw' : 'Preview'),
+                  (!isUser && Boolean(msg.content)) && React.createElement('button', {
+                    onClick: () => {
+                      const cleanMd = (msg.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+                      copyTextSafe(cleanMd).then(ok => {
+                        setStatusMsg(ok ? '✓ Reply copied (Markdown)' : 'Copy failed');
+                        setStatusType(ok ? 'success' : 'error');
+                      });
+                    },
+                    title: 'Copy response as Markdown',
+                    style: {
+                      background: 'transparent',
+                      color: '#94a3b8',
+                      border: '1px solid #334155',
+                      borderRadius: '3px',
+                      padding: '0 4px',
+                      fontSize: '9px',
+                      cursor: 'pointer',
+                      lineHeight: '1.4'
+                    }
+                  }, '📋'),
+                  React.createElement('span', { style: { color: '#64748b' } }, msg.timestamp || '')
+                )
               ),
               (!isUser && !msg.content && aiStreaming) && React.createElement('div', {
                 style: { color: '#94a3b8', fontSize: '11px', fontStyle: 'italic' }
@@ -3549,6 +3929,12 @@ export default function PilotCodeEditor() {
                       }
                     }, seg.code)
                   );
+                }
+                if (isMsgPreview) {
+                  return React.createElement('div', {
+                    key: sIdx,
+                    style: { wordBreak: 'break-word', marginBottom: '4px', lineHeight: '1.55' }
+                  }, renderMarkdownText(seg.text, `md-${msg.id}-${sIdx}`));
                 }
                 return React.createElement('div', {
                   key: sIdx,
