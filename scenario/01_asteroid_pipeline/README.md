@@ -111,15 +111,16 @@ $$\frac{d(\text{Fuel})}{dt} = - \left( |F_x| + |F_y| + |\tau_{\text{rcs}}| + |\t
 
 ```text
 01_asteroid_pipeline/
-├── pilot.py                # 🎯【主要編集対象】自律飛行アルゴリズム・PD制御・姿勢誘導スクリプト (Python)
-├── main.c                  # 組み込みC言語ファームウェア（MMIO bridge / test_bin のソースコード）
-├── config.gtr              # GTR 定義（UIO 0x43C00000 仮想レジスタマップ定義）
+├── pilot.py                # 🎯【主要編集対象】自律飛行アルゴリズム・PD制御・姿勢誘導スクリプト (Python / SgAvionics)
+├── pilot.default.py        # 初期状態復元用ベースラインテンプレート
+├── vfpga_top.v             # F-BB シミュレータ接続用 Verilog アダプタ (space_guidance_top 接続)
+├── rtl.f                   # 参照する共通 RTL ソースリスト (../../rtl/*.v)
+├── main.c                  # 組み込みC言語ファームウェア（C-Shim / /dev/uio0 検証用）
+├── config.gtr              # GTR 定義（UIO 0x43C00000 統一 40レジスタマップ契約）
 ├── config.dts              # Device Tree 定義（標準Linux互換デバイスノード・シリアル定義）
-├── fbb_layout.json         # Webダッシュボード画面レイアウト定義（3Dビューア、テレメトリゲージ等の配置）
-├── run_mission.sh          # 単体ミッション実行スクリプト（シミュレータデーモン + pilot.py の起動）
-├── run.sh                  # F-BB 連携用シナリオランナースクリプト（fbb lab / fbb test から自動呼出）
-├── test_chaos_fdir.py      # カオス・障害注入自動検証スクリプト（FDIR 異常系テスト）
-├── CMakeLists.txt          # main.c を test_bin へコンパイルするための CMake ビルド定義
+├── fbb_layout.json         # Webダッシュボード画面レイアウト定義（3Dビューア・カメラ/ズーム設定等）
+├── run.sh                  # F-BB 連携用シナリオランナー（scripts/run_stage.sh 呼出）
+├── CMakeLists.txt          # CMake ビルド定義
 ├── fbb_gdb.py              # GDB デバッグ支援スクリプト（fbb debug 実行時にレジスタマップを自動ロード）
 ├── .gdbinit                # GDB 初期化スクリプト
 ├── panes/ -> ../../panes   # DPPA UIペイン群へのシンボリックリンク（3D Cyber Orbit Viewer 等）
@@ -132,15 +133,15 @@ $$\frac{d(\text{Fuel})}{dt} = - \left( |F_x| + |F_y| + |\tau_{\text{rcs}}| + |\t
 
 | ファイル / ディレクトリ | 役割・用途 | ユーザー編集 | 概要と利用方法 |
 | :--- | :--- | :---: | :--- |
-| **`pilot.py`** | **自律航法パイロットスクリプト** | **◎ (主対象)** | **学習者・開発者が直接チューニングするメインスクリプト**。<br>50Hz（20ms）周期で動作し、光学センサ重心偏差に基づく PD 制御、3D バンク角計算、リアクションホイールおよび RCS の推力配分を自律実行します。 |
-| **`main.c`** | **組み込み C 言語ファームウェア** | ○ (任意) | UIO デバイス（`/dev/uio0`）経由で FPGA レジスタ空間（`0x43C00000`）へアクセスする C 言語ブリッジプログラムです。C 言語で自律制御器を実装したい場合や組み込みファームウェアの挙動を直接書き換える際に編集します。 |
-| **`config.gtr`** | **GTR定義 (General Tree Registers)** | △ (上級者) | 探査機の制御レジスタマップ（`CR_CTRL`, `THRUST_CMD_X`, `TORQUE_CMD` 等）を記述した仮想レジスタ仕様書です。`/include/ "config.dts"` でLinux標準デバイスツリーを取り込み、レジスタ追加等のハードウェア拡張時に編集します。 |
+| **`pilot.py`** | **自律航法パイロットスクリプト** | **◎ (主対象)** | **学習者・開発者が直接チューニングするメインスクリプト**。<br>`SgAvionics("/dev/uio0")` 経由で PL (RTL) と通信し、光学センサ重心偏差に基づく PD 制御、3D バンク角計算、リアクションホイールおよび RCS の推力配分を 50Hz で自律実行します。 |
+| **`pilot.default.py`** | **初期テンプレート** | － (復元用) | チューニング前の初期コードです。Editor ペインの `[↩ Revert Original]` や `cp` でいつでも復元できます。 |
+| **`vfpga_top.v` / `rtl.f`** | **RTL トップ & ファイルリスト** | △ (上級者) | `../../rtl/space_guidance_top.v` と F-BB `FbbPlantBridge` 広幅ポートを接続する薄いアダプタです。 |
+| **`main.c`** | **組み込み C 言語ファームウェア** | ○ (任意) | UIO デバイス（`/dev/uio0`）経由で FPGA レジスタ空間（`0x43C00000`）へアクセスする C 言語プログラムです。 |
+| **`config.gtr`** | **GTR定義 (General Tree Registers)** | △ (上級者) | 統一 40 レジスタ仕様（`0x00`〜`0x9C`）を定義します。`/include/ "config.dts"` で Linux 標準デバイスツリーを取り込みます。 |
 | **`config.dts`** | **デバイスツリー定義 (Device Tree Source)** | △ (上級者) | Linux標準のベースハードウェア仕様書（UIOベースアドレス `0x43C00000`、シリアル通信 `/dev/ttyPS1` 等）です。 |
-| **`fbb_layout.json`** | **ダッシュボード画面配置設定** | ○ (UI調整) | Web ダッシュボード（`http://localhost:8080`）で表示する DPPA ペイン（3D軌道ビューア、テレメトリゲージ、カオスFDIR等）の配置・グリッドサイズを定義しています。パネル配置をカスタマイズしたい場合に編集します。 |
-| **`run_mission.sh`** | **スタンドアロン実行スクリプト** | － (実行用) | 物理シミュレータデーモン（`space_guidance_daemon`）と `pilot.py` を順次起動し、ミッションを開始するシェルスクリプトです。ターミナルから直接 `./run_mission.sh` で実行できます。 |
-| **`run.sh`** | **F-BB 標準ランナースクリプト** | － (実行用) | F-BB の統合ランナー（`fbb lab` / `fbb test`）から自動的に呼び出され、デーモンと自律スクリプトのライフサイクル・終了処理を管理します。通常は直接編集不要です。 |
-| **`test_chaos_fdir.py`** | **カオス耐性・自動検証スクリプト** | ○ (テスト追加) | センサ断線、スラスタ推力低下、ジャイロバイアスドリフト等の擬似障害（Chaos Injection）を注入し、FDIR機動を自動テストするスクリプトです。フェイルセーフの堅牢性検証に活用します。 |
-| **`CMakeLists.txt`** | **CMake ビルドスクリプト** | － (ビルド用) | `main.c` をコンパイルして `test_bin` を生成するための CMake ビルド定義です。 |
+| **`fbb_layout.json`** | **ダッシュボード画面配置設定** | ○ (UI調整) | Web ダッシュボードのペイン配置および 3D Viewer カメラ/ズーム設定を保存します。 |
+| **`run.sh`** | **F-BB 標準ランナースクリプト** | － (実行用) | `scripts/run_stage.sh` を呼び出し、`space_physics_plant` と `pilot.py` の起動・終了を管理します。直接 `bash scenario/01_asteroid_pipeline/run.sh` としても実行できます。 |
+| **`CMakeLists.txt`** | **CMake ビルドスクリプト** | － (ビルド用) | `main.c` および `vfpga_top.v` / `rtl.f`（Verilator）の CMake ビルド定義です。 |
 | **`fbb_gdb.py` / `.gdbinit`** | **GDB デバッグ支援スクリプト** | － (デバッグ用) | `fbb debug` 実行時に GDB 内から FPGA レジスタを名前付きで表示・追跡可能にする拡張スクリプト群です。 |
 | **`panes/`** | **DPPA UIペイン群（シンボリックリンク）** | ○ (UI開発) | Three.js を用いた 3D Cyber Orbit Viewer やテレメトリ計器、スコアボード等の Web UI 実装（プラグインルートの `panes/` への参照）です。 |
 | **`images/`** | **ドキュメントアセット** | － (閲覧用) | `spacecraft_hardware_layout.svg` などの機体配線図・座標系図面を格納しています。 |
@@ -166,12 +167,13 @@ plugins/SpaceGuidance-FBB/scenario/01_asteroid_pipeline/pilot.py
 ### (3) 初期状態へのリセット方法
 ```bash
 # プラグインルート（~/.fbb/plugins/SpaceGuidance-FBB）にて実行
-cp examples/mission01_baseline_pilot.py scenario/01_asteroid_pipeline/pilot.py
+cp scenario/01_asteroid_pipeline/pilot.default.py scenario/01_asteroid_pipeline/pilot.py
 ```
+*(または Web ダッシュボード内の SG Pilot Code Editor 上部にある `[↩ Revert Original]` ボタンからも復元できます)*
 
-### (4) pilot.py 自律操縦ロジック・制御ループ全体図 (50Hz / 20ms)
+### (4) pilot.py 自律操縦ロジック・制御ループ全体図 (50Hz / 20,000 us)
 
-探査機が 50Hz 周期（20ms）で自律実行しているテレメトリ取得、幾何重心の微分計算、PD姿勢誘導、リアクションホイールと RCS の脱飽和、および並進推力配分の処理フローです。後述の **TUNE ZONE 1〜3** がどの計算ブロックに作用しているかを明確に示しています。
+探査機が 50Hz 周期（ハードウェア時刻 `HW_TIMESTAMP` 同期で `20,000 us` 毎）で自律実行しているテレメトリ取得、幾何重心の微分計算、PD姿勢誘導、リアクションホイールと RCS の脱飽和、および並進推力配分の処理フローです。後述の **TUNE ZONE 1〜3** がどの計算ブロックに作用しているかを明確に示しています。
 
 ```mermaid
 flowchart TD
@@ -183,22 +185,22 @@ flowchart TD
     classDef rw fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#f8fafc;
     classDef rcs fill:#701a75,stroke:#f472b6,stroke-width:2px,color:#f8fafc;
 
-    START(["起動: run_pilot()<br/>UartTee('/dev/ttyPS1') & SpaceGuidanceHardware()"]):::start_end --> INIT["パラメータ・状態初期化<br/>kp, kd, kw, klat, target_vx / 制御周期 50Hz (dt=20ms)"]:::compute
+    START(["起動: run_pilot()<br/>UartTee('/dev/ttyPS1') & SgAvionics('/dev/uio0')"]):::start_end --> INIT["安全限界設定・エンゲージ・パラメータ初期化<br/>kp, kd, kp_roll, klat, target_vx / 50Hz (20,000 us)"]:::compute
     
     INIT --> LOOP_START{"50Hz メイン制御ループ"}:::branch
 
     %% 1. センシング
-    subgraph SENSE["1. テレメトリ取得 & 安全監視 (Sensing & Safety)"]
-        LOOP_START --> READ["hw.read_registers()<br/>位置(x,y,z), 速度(vx,vy,vz), ヨー角θ, ロール角φ, 角速度(ω,ωx), ホイールRPM, 燃料"]:::io
+    subgraph SENSE["1. 航法推定 & 安全監視 (/dev/uio0 経由のみ)"]
+        LOOP_START --> READ["nav = hw.read_nav()<br/>位置(x,y,z), 速度(vx,vy,vz), ヨー角, ロール角, 角速度, ホイールRPM, 燃料"]:::io
         READ --> WDT["hw.kick_watchdog()<br/>ハードウェア非常停止(E-STOP)の防止"]:::io
-        WDT --> EDGE["光学センサ偏差 & 微分計算<br/>重心偏差: e = raw_edge / 65536<br/>微分値: de = (e - prev_e) / dt"]:::compute
+        WDT --> EDGE["光学センサ偏差 & 微分計算<br/>重心偏差: e = nav.sensor_edge<br/>微分値: de = (e - prev_e) / dt"]:::compute
     end
 
-    %% 2. ゴール・審判
-    subgraph GOAL_CHECK["2. 審判チェックポイント & 終了判定 (Referee Check)"]
-        EDGE --> GATE["3Dゲート通過報告 (X=5m〜45m, 標高Z=0〜1.3m)"]:::compute
-        GATE --> GOAL{"X >= 49.0m<br/>(ゴール到達?)"}:::branch
-        GOAL -- YES --> FINISH["公式審判スコア表示 (SSOT)<br/>Official Grade, Score, Bonus"]:::io --> CLEANUP
+    %% 2. ゴール・終了判定
+    subgraph GOAL_CHECK["2. 到着判定 (外部 OfficialReferee が 100Hz 並行採点)"]
+        EDGE --> GATE["3D軌道通過中 (X=5m〜45m, 標高Z=0〜1.3m)"]:::compute
+        GATE --> GOAL{"nav.pos_x >= 49.0m<br/>(ゴール到達?)"}:::branch
+        GOAL -- YES --> FINISH["機体安全停止 & UI/ランナー側スコア表示"]:::io --> CLEANUP
     end
 
     %% 3. 3D起伏先読み & ロールバンク制御
@@ -229,13 +231,13 @@ flowchart TD
         
         TRANS_CMD["並進スラスタ指令計算<br/>・【TUNE ZONE 1】 横移動 RCS: lat_cmd = klat*e - kvlat*v_lat (不感帯2cm)<br/>　※バンク角φにより Fy*cosφ (水平) と Fy*sinφ (垂直) に自動合成！<br/>・【TUNE ZONE 2】 前進メイン: thrust_x = 0.25 * (target_vx - v_fwd)"]:::compute
         
-        TRANS_CMD --> WRITE["hw.write_commands(...)<br/>thrust_x, thrust_y, torque, wheel_torque, wheel_torque_x, fdir_mode"]:::io
-        WRITE --> SLEEP["time.sleep(dt=0.02)"]:::io
+        TRANS_CMD --> WRITE["hw.write_cmd(...)<br/>thrust_x, thrust_y, torque_z, wheel_torque_x, wheel_torque_z"]:::io
+        WRITE --> SLEEP["hw.wait_sim_us(STEP_US, kick_wdt=True)"]:::io
         SLEEP --> LOOP_START
     end
 
     subgraph CLEANUP["終了・安全保護 (Safe Shutdown)"]
-        CLEANUP_EXEC["hw.write_commands(0, 0, 0, 0)<br/>全スラスタ・ホイール停止<br/>hw.close() & tee.close()"]:::start_end
+        CLEANUP_EXEC["hw.stop()<br/>全スラスタ・ホイール停止<br/>hw.close() & tee.close()"]:::start_end
     end
 ```
 
@@ -244,7 +246,7 @@ flowchart TD
 
 ## 5. アーケード採点・公式審判システム (Official Referee SSOT)
 
-公平な競技性を保証するため、採点および合否判定は Python 側ではなく中央デーモン（`space_guidance_daemon.cpp`）の **`OfficialReferee` エンジン** が 100Hz 周期で一元的に実施します。
+公平な競技性を保証するため、採点および合否判定は Python 側ではなく外部物理プラント（`space_physics_plant.cpp`）内の **`OfficialReferee` エンジン**（`include/official_referee.hpp`）が一元的に実施します（`/dev/uio0` 空間からは遮断）。
 
 $$\text{Final Score} = \text{Checkpoint Score} + \text{Fuel Bonus} + \text{Time Bonus}$$
 

@@ -63,7 +63,7 @@ hw.set_inspection_scan(angle_deg=theta, beam_width_deg=beam_w, drive_thrust=0.0,
 ~/.fbb/plugins/SpaceGuidance-FBB/scenario/03_iss_truss/pilot.py
 （※ローカル開発環境の場合は /workspaces/SpaceGuidance-FBB/scenario/03_iss_truss/pilot.py）
 ```
-（原本への初期化・リセットは `examples/mission03_baseline_truss.py` からコピー可能）
+（原本への初期化・リセットは `scenario/03_iss_truss/pilot.default.py` からコピー、または Editor の `[↩ Revert Original]` で復元可能）
 
 ### (2) 攻略用 TUNE ZONE
 ```python
@@ -106,7 +106,7 @@ $$\text{Final Score} = \text{Joints Score} + \text{Defects Score} + \text{Time B
    - 遠心荷重 $F_c = M v^2 / R = 20 v^2$ に対し、クランプ許容リミットは $300.0\text{ N}$（脱線限界速度 $\approx 3.87\text{m/s}$）。
    - 推奨旋回速度 $v \approx 1.1 \sim 1.3\text{m/s}$ に事前減速することで、遠心力 $F_c < 35\text{N}$（負荷わずか 11%）の極めて安全なマージンを維持します。
 2. **ドッキングカラー・ラッチ機構 (Collar Latch Dynamics)**:
-   - 各ジョイント位置には環状のドッキングカラーが設置されており、`fdir_mode = 1` が書き込まれると電磁吸着および機械的ラッチピンがカラーに係合し、スキャン中の機体をガタつきなく定点に剛体ロックします。
+   - 各ジョイント位置には環状のドッキングカラーが設置されており、`ACTUATOR_MODE = 1`（`set_inspection_scan`）が書き込まれると電磁吸着および機械的ラッチピンがカラーに係合し、スキャン中の機体をガタつきなく定点に剛体ロックします。
 3. **60.0m 終端安全エンドストッパー (Terminal Endstop)**:
    - パイプ終端（$X=60.0\text{m}$）には物理的ダンパーが備わっており、万が一のオーバーラン時も機体を安全に受け止めます。
 
@@ -122,6 +122,6 @@ fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/03_iss_truss
 # （ローカル開発環境の場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/03_iss_truss
 
-# CLI 高速実行モード
-bash scenario/03_iss_truss/run_mission.sh
+# CLI 自動テスト実行 (RTL Plant-in-the-Loop)
+bash scenario/03_iss_truss/run.sh
 ```

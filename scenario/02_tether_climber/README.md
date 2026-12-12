@@ -60,27 +60,31 @@ Web ダッシュボードの 3D ビューアでは、Stage 2 専用の立体モ�
 
 ---
 
-## 3. ハードウェア・レジスタマップ (Memory-Mapped I/O)
+## 3. ハードウェア・レジスタマップ (Unified `/dev/uio0` MMIO)
 
-| オフセット | レジスタシンボル | R/W | 幅 | 物理的意味 / Stage 2 固有機能 |
+| オフセット | レジスタシンボル | R/W | 幅 | 物理的意味 / Stage 2 主用途 |
 | :---: | :--- | :---: | :---: | :--- |
-| `0x00` | `CR_CTRL` | R/W | 32-bit | 制御レジスタ（Bit 0: シミュレーション実行イネーブル `1`） |
-| `0x04` | `SR_STATUS` | RO | 32-bit | ステータス（Bit 0: 実行中, Bit 1: ケーブル破断フラグ） |
-| `0x08` | `SENSOR_RAW` | RO | 32-bit | 振動光度センサ ADC 値 |
+| `0x00` | `CR_CTRL` | R/W | 32-bit | 制御レジスタ（Bit 0: Enable, Bit 1: E-STOP, Bit 2: Fault Clear, Bit 3: Mission Engage） |
+| `0x04` | `SR_STATUS` | RO | 32-bit | ステータス（Bit 0: Active, Bit 1: E-STOP Interlock, Bit 2: SEU Alert, Bit 3: WDG_TIMEOUT） |
+| `0x08` | `SENSOR_RAW` | RO | 32-bit | 振動光度センサ ADC 生値 |
 | `0x0C` | `SENSOR_EDGE` | RO | 32-bit | **1mピッチ高度光学マーク通過累積カウント** |
-| `0x10` | `THRUST_CMD_X` | R/W | 32-bit | **ピンチモータ昇降推力指令 (Q16.16: -50N〜+50N)** |
-| `0x20` | `SAFETY_LIMIT` | R/W | 32-bit | 過大張力安全保護リミット設定 (Q16.16) |
-| `0x24` | `WATCHDOG_KICK`| WO | 32-bit | ハードウェア・ウォッチドッグキック（`1` 書き込みでリセット） |
-| `0x28` | `CHAOS_FAULT_INJ`| R/W | 32-bit | FDIR 状態 / カオス障害注入コード |
-| `0x80` | `OFFICIAL_SCORE` | RO | 32-bit | 公式審判確定スコア (pts) |
-| `0x84` | `PASSED_GATES` | RO | 32-bit | 通過済ビーコン数 (0〜9) |
-| `0x88` | `MISSION_STATUS`| RO | 32-bit | 状態 (0: ACTIVE, 1: COMPLETE, 2: FAILED) |
+| `0x10` | `THRUST_CMD_X` | R/W | 32-bit | **ピンチモータ昇降推力指令 (Q16.16)** |
+| `0x20` | `SAFETY_LIMIT` | R/W | 32-bit | 安全推力クランプ上限設定 (Q16.16、初期値 `1.0`) |
+| `0x24` | `WATCHDOG_KICK`| WO | 32-bit | ハードウェア・ウォッチドッグキック（`1` 書き込みでパルスリセット） |
+| `0x28` | `CHAOS_FAULT_INJ`| R/W | 32-bit | カオス障害注入レジスタ |
+| `0x48`〜`0x4C` | `HW_TIMESTAMP_LO/HI` | RO | 64-bit | ハードウェア時刻カウンタ（`us`） |
+| `0x74` | `RANGE_X` | RO | 32-bit | レーザー測距高度 [m] (Q16.16) |
+| `0x8C` | `TANK_FUEL_Q16` | RO | 32-bit | バッテリー残量ゲージ [%] (Q16.16) |
+| `0x90` | `LOAD_CELL_Q16` | RO | 32-bit | テザー張力ロードセル計測値 [N] (Q16.16) |
+| `0x94` | `AUX_SENSOR_0` | RO | 32-bit | テザー横振動変位計測値 [m] (Q16.16) |
+
+*(※ 公式スコアや判定結果は PS 側から改ざん不能とするため MMIO には公開されず、外部物理プラント `space_physics_plant` の `OfficialReferee` が保持します)*
 
 ---
 
-## 4. テレメトリ JSON 構造仕様 (`/tmp/space_guidance_telemetry.json`)
+## 4. 外部観測テレメトリ JSON 仕様 (`/tmp/fbb_scenario_telemetry.json`)
 
-物理デーモンから 50Hz で配信される JSON ファイルには公式審判フィールドが含まれます：
+外部物理プラント（`space_physics_plant`）から Web ダッシュボード向けに約 33Hz で配信される観測用 JSON ファイルには、公式審判フィールドが含まれます（`pilot.py` からの直接参照は禁止）：
 
 ```json
 {
@@ -113,7 +117,7 @@ Web ダッシュボードの 3D ビューアでは、Stage 2 専用の立体モ�
 ~/.fbb/plugins/SpaceGuidance-FBB/scenario/02_tether_climber/pilot.py
 （※ローカル開発環境の場合は /workspaces/SpaceGuidance-FBB/scenario/02_tether_climber/pilot.py）
 ```
-（原本への初期化・リセットは `examples/mission02_baseline_climber.py` からコピー可能）
+（原本への初期化・リセットは `scenario/02_tether_climber/pilot.default.py` からコピー、または Editor の `[↩ Revert Original]` で復元可能）
 
 ### (2) 攻略の核心
 1. **S字加減速 (Jerk Limiting)**: 推力変化幅 `max_accel_step` を制限し、テザーの 5.0Hz 共振モード励起を抑止。
@@ -175,6 +179,6 @@ fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/02_tether_climber
 # （ローカル開発環境の場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/02_tether_climber
 
-# CLI 高速実行モード
-bash scenario/02_tether_climber/run_mission.sh
+# CLI 自動テスト実行 (RTL Plant-in-the-Loop)
+bash scenario/02_tether_climber/run.sh
 ```

@@ -120,6 +120,6 @@ fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/04_laser_docking
 # （ローカル開発環境の場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/04_laser_docking
 
-# CLI 高速実行モード
-bash scenario/04_laser_docking/run_mission.sh
+# CLI 自動テスト実行 (RTL Plant-in-the-Loop)
+bash scenario/04_laser_docking/run.sh
 ```

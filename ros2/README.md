@@ -46,8 +46,7 @@ graph TD
 
 | モジュール名 | ファイルパス | 責務と特徴 |
 | :--- | :--- | :--- |
-| **Unified PS Avionics** | [`nodes/sg_avionics.py`](./nodes/sg_avionics.py) | **現行標準 PS ライブラリ (`SgAvionics`, `SgRawRegs`, `SgNavState`)**<br>・`libsg_avionics.so` 経由で `/dev/uio0` の 40 レジスタ（`0x00`〜`0x9C`）のみへアクセス（バイパス経路なし）<br>・ハードウェア時刻ポーリング待機 (`wait_sim_us`)、ウォッチドッグ定期キック (`kick_watchdog`)<br>・Stage 3 点検スキャン補助 (`set_inspection_scan`)、Zynq PS UART1 ミラーリング (`UartTee`) |
-| **Legacy Compatibility Driver** | [`nodes/guidance_controller.py`](./nodes/guidance_controller.py) | **旧 SIL 互換ドライバ (`SpaceGuidanceHardware`)**<br>・レガシー実行スクリプト（`run_mission.sh` / `/dev/shm` 版 `space_guidance_daemon`）との後方互換用 |
+| **Unified PS Avionics** | [`nodes/sg_avionics.py`](./nodes/sg_avionics.py) | **標準 PS ライブラリ (`SgAvionics`, `SgRawRegs`, `SgNavState`)**<br>・`libsg_avionics.so` 経由で `/dev/uio0` の 40 レジスタ（`0x00`〜`0x9C`）のみへアクセス（バイパス経路なし）<br>・ハードウェア時刻ポーリング待機 (`wait_sim_us`)、ウォッチドッグ定期キック (`kick_watchdog`)<br>・Stage 3 点検スキャン補助 (`set_inspection_scan`)、Zynq PS UART1 ミラーリング (`UartTee`) |
 
 ---
 

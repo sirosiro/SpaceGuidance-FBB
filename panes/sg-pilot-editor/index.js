@@ -2254,7 +2254,7 @@ export default function PilotCodeEditor() {
       let safeCode = escapeHtml(codePart);
       safeCode = safeCode.replace(/(&quot;.*?&quot;|&#39;.*?&#39;|".*?"|'.*?')/g, '<span style="color:#86efac;">$1</span>');
       safeCode = safeCode.replace(keywordRegex, '<span style="color:#f472b6;font-weight:bold;">$1</span>');
-      safeCode = safeCode.replace(/\b(hw|math|time|np|sys|os|print|float|int|len|abs|range|SpaceGuidanceHardware|UartTee)\b/g, '<span style="color:#38bdf8;">$1</span>');
+      safeCode = safeCode.replace(/\b(hw|math|time|np|sys|os|print|float|int|len|abs|range|SgAvionics|SgNavState|UartTee)\b/g, '<span style="color:#38bdf8;">$1</span>');
       safeCode = safeCode.replace(numRegex, '<span style="color:#fde047;">$1</span>');
 
       const safeComment = commentPart ? `<span style="color:#64748b;font-style:italic;">${escapeHtml(commentPart)}</span>` : '';

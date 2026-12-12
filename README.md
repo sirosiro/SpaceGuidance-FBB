@@ -159,8 +159,6 @@ SpaceGuidance-FBB の現行標準構成は、従来の独立 C++ デーモン（
    * **実装**: `src/space_physics_plant.cpp`（6 自由度剛体力学・弾性テザー・3D トラス・カオス衝突）＋ `include/official_referee.hpp`（公式審判ロジック）。
    * **役割**: `vfpga_sim` から `FbbPlantBridge`（`/tmp/fbb_plant_io.sock`、`FBP1` v1 プロトコル）経由で 256 クロックごとの PWM パルス幅・安全指令を受け取って物理状態を積分し、生センサ値（Q16.16 変換・ADC 8bit 化・ハードウェア時刻）だけを RTL 入力ポートへ返します。
 
-> **注記（レガシー互換モードについて）**: 旧 SIL 専用デーモン（`src/space_guidance_daemon.cpp`）と `/dev/shm` 版 `ros2/nodes/guidance_controller.py`、`scenario/*/run_mission.sh`、`examples/mission0*` は既存環境との互換目的でのみ残置されています。通常の学習・検証では `fbb lab` または `bash tests/run_tests.sh` / `scenario/*/run.sh`（Plant-in-the-Loop RTL 版）を使用してください。
-
 ### 3.2 公式審判システムと厳格な情報隠蔽 (Official Referee & MMIO Blindness)
 
 公平な競技性と自律アルゴリズムの真価（特に Stage EX の Online SysID）を担保するため、スコア計算・ゲート判定・破損ノズルの正解データは **`space_physics_plant` 内の `OfficialReferee` (`include/official_referee.hpp`)** のみが保持し、`/dev/uio0` の MMIO レジスタ空間からは意図的に完全排除されています。
@@ -322,8 +320,6 @@ cd /workspaces/SpaceGuidance-FBB
 bash tests/run_tests.sh
 ```
 
-> **補足**: レガシーの C++ スタンドアローンデーモンで簡易実行したい場合は、従来どおり `bash scenario/01_asteroid_pipeline/run_mission.sh` なども使用できます（後方互換用）。
-
 ---
 
 ## 5. ディレクトリ構成 (Structure)
@@ -331,7 +327,7 @@ bash tests/run_tests.sh
 ```text
 SpaceGuidance-FBB/
 ├── fbb-plugin.json                  # PPA/DPPA ハイブリッドプラグインマニフェスト
-├── CMakeLists.txt                   # C++ ビルド定義 (space_physics_plant / レガシー互換ターゲット)
+├── CMakeLists.txt                   # C++ ビルド定義 (space_physics_plant)
 ├── README.md                        # ポータル: プロジェクト総合ガイド（本ドキュメント）
 ├── docs/                            # 設計・拡張リファレンス資料
 │   └── [DOWNSTREAM_HARDWARE_GUIDE.md](./docs/DOWNSTREAM_HARDWARE_GUIDE.md) # 下流実機リポジトリ向け FPGA 展開ガイド
@@ -345,16 +341,16 @@ SpaceGuidance-FBB/
 │   └── src/lib.rs                   # /dev/uio0 直接MMIO・慣性航法推定・C ABI エクスポート
 ├── [ros2/](./ros2/README.md)                    # Python PS サポートライブラリ（HAL ＆ ROS 2 連携ブリッジ）
 │   └── nodes/
-│       ├── sg_avionics.py           # libsg_avionics.so ctypes ラッパー (SgAvionics / SgNavState)
-│       └── guidance_controller.py   # レガシー互換クライアント (/dev/shm フォールバック用)
+│       └── sg_avionics.py           # libsg_avionics.so ctypes ラッパー (SgAvionics / SgNavState)
 ├── include/
 │   ├── space_physics.hpp            # 6-DoF 物理エンジンヘッダ
 │   └── official_referee.hpp         # 公式審判ロジック (OfficialReferee SSOT)
 ├── src/                             # C++ 物理プラントシミュレータ
 │   ├── space_physics.cpp            # 剛体力学・弾性テザー・レール・6-DoF 力学エンジン
-│   ├── space_physics_plant.cpp      # 外部プラントプロセス (FbbPlantBridge / Telemetry JSON 配信)
-│   └── space_guidance_daemon.cpp    # レガシー互換 SIL デーモン (run_mission.sh 用)
-├── scenario/                        # ステージ別独立シナリオ (各 config.gtr / vfpga_top.v / rtl.f / pilot.py / run.sh)
+│   └── space_physics_plant.cpp      # 外部プラントプロセス (FbbPlantBridge / Telemetry JSON 配信)
+├── scripts/
+│   └── run_stage.sh                 # 全5ステージ共通 RTL Plant-in-the-Loop 起動ランナー
+├── scenario/                        # ステージ別独立シナリオ (config.gtr / vfpga_top.v / rtl.f / pilot.py / pilot.default.py / run.sh)
 │   ├── 01_asteroid_pipeline/        # 【Stage 1】小惑星回廊シナリオ
 │   ├── 02_tether_climber/           # 【Stage 2】宇宙テザークライマー
 │   ├── 03_iss_truss/                # 【Stage 3】ISS トラス点検機
@@ -364,7 +360,6 @@ SpaceGuidance-FBB/
 │   ├── run_tests.sh                 # マスターテストランナー (8/8 PASS)
 │   ├── test_rtl_top.cpp             # Verilator RTL 単体検証
 │   └── test_physics_sim.cpp         # RTL + 物理クローズドループ Co-Sim 検証
-├── examples/                        # レガシー SIL 用お手本テンプレート
 └── panes/                           # DPPA Web ダッシュボード動的ペイン
     ├── sg-orbit-viewer/             # 3D サイバー・ワイヤーフレーム描画
     ├── sg-telemetry-gauge/          # テレメトリ＆C&W レッドアラート

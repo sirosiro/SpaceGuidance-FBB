@@ -14,8 +14,8 @@
 
 ```mermaid
 graph TD
-    P0["Phase 0: 衝突緊急事態検知 & プロローグ<br/>(4.5秒間の慣性タンブリング観察と角速度計測)"] --> P1["Phase 1: 3軸緊急デタンブル<br/>(3軸RW最大逆トルク & RCSレートダンピング制動)"]
-    P1 --> P2["Phase 2: 12チャンネル・オンラインSysID<br/>(マイクロパルス噴射による破損ノズル自動特定)"]
+    P0["Phase 0: 衝突緊急事態検知 & プロローグ<br/>(T=0.6s デブリ直撃 / IMU 角速度計測)"] --> P1["Phase 1: 3軸緊急デタンブル<br/>(3軸RW最大逆トルク & RCSレートダンピング制動)"]
+    P1 --> P2["Phase 2: 12チャンネル・オンラインSysID<br/>(RCS_PULSE_MASK + IMU Δω 応答による破損ノズル同定)"]
     P2 --> P3["Phase 3: 制御配分 & 6-DoF安全圏脱出<br/>(非対称推力最適化 ＆ 視線誘導によるグリーン安全ゲート通過)"]
 ```
 
@@ -91,53 +91,61 @@ graph TD
 
 ## 4. ハードウェア・レジスタマップ & 制御インターフェース
 
-F-BB 共有メモリ `/tmp/fbb_space_guidance_shm`（実機では AMD Xilinx Zynq UIO デバイス `/dev/uio0`）を介して通信します。
+F-BB C-Shim 経由の仮想 UIO デバイス **`/dev/uio0`**（実機 AMD Xilinx Zynq PL でも同一の `/dev/uio0` 40 レジスタ AXI4-Lite MMIO）を介して Verilator RTL（`space_guidance_top.v`）と通信します。
 
-### (1) コマンドレジスタマップ (Host -> Hardware)
+### (1) 主要コマンド & センサレジスタマップ (`0x00` 〜 `0x9C`)
 
-| オフセット | レジスタ名 | 型 / 単位 | 説明 |
-| :---: | :---: | :---: | :--- |
-| `0x10` | `thrust_cmd_x` | Q16.16 [N] | 推進力 X コマンド（前進 / 後進） |
-| `0x14` | `thrust_cmd_y` | Q16.16 [N] | 推進力 Y コマンド（ポート / スターボード横移動） |
-| `0x18` | `thrust_cmd_z` | `uint32` (Bitmask) | **ノズル直接パルス噴射マスク**（Bit $0 \sim 11$ が T0〜T11 に対応） |
-| `0x1C` | `torque_cmd` | Q16.16 [$\text{N}\cdot\text{m}$] | RCS ヨー軸トルク指令 |
-| `0x24` | `watchdog_kick`| `uint32` | ウォッチドッグタイマ生存キック（周期的に 1 をライト） |
-| `0x28` | `chaos_fault_inj` | `uint32` | カオスインジェクション・シードレジスタ |
-| `0x2C` | `wheel_torque_cmd` | Q16.16 [$\text{N}\cdot\text{m}$] | リアクションホイール Z軸（ヨー制動）トルク指令 |
-| `0x78` | `fdir_mode` | `uint32` | FDIR 状態通知（0: Panic, 1: Detumble, 2: SysID, 3: Escape） |
-| `0x90` | `torque_x` | Q16.16 [$\text{N}\cdot\text{m}$] | 拡張 6-DoF: RCS ロールトルク指令 |
-| `0x94` | `torque_y` | Q16.16 [$\text{N}\cdot\text{m}$] | 拡張 6-DoF: RCS ピッチトルク指令 |
-| `0x98` | `wheel_torque_x` | Q16.16 [$\text{N}\cdot\text{m}$] | 拡張 6-DoF: リアクションホイール X軸（ロール制動）トルク指令 |
-| `0x9C` | `wheel_torque_y` | Q16.16 [$\text{N}\cdot\text{m}$] | 拡張 6-DoF: リアクションホイール Y軸（ピッチ制動）トルク指令 |
-| `0xA0` | `thrust_vertical`| Q16.16 [N] | 拡張 6-DoF: 垂直推力 Z コマンド |
+| オフセット | レジスタ名 | 属性 | 型 / 単位 | 説明 |
+| :---: | :--- | :---: | :---: | :--- |
+| `0x00` | `CR_CTRL` | R/W | `uint32` | Bit 0: Enable, Bit 1: E-STOP, Bit 2: Fault Clear, Bit 3: Mission Engage |
+| `0x10` | `THRUST_CMD_X` | R/W | Q16.16 | 推進力 X コマンド（前進 / 後進） |
+| `0x14` | `THRUST_CMD_Y` | R/W | Q16.16 | 推進力 Y コマンド（ポート / スターボード横移動） |
+| `0x18` | `THRUST_CMD_Z` | R/W | Q16.16 | 垂直推力 Z コマンド |
+| `0x1C` | `TORQUE_CMD` | R/W | Q16.16 | RCS ヨー軸トルク指令 |
+| `0x24` | `WATCHDOG_KICK` | WO | ストローブ | ウォッチドッグタイマ更新ストローブ（周期的に `1` を書込み） |
+| `0x28` | `CHAOS_FAULT_INJ` | R/W | `uint32` | ハードウェア SEU 注入等（Bit 0: `CHAOS_SEU_INJECT`） |
+| `0x2C` | `WHEEL_TORQUE_CMD` | R/W | Q16.16 | リアクションホイール Z軸（ヨー制動）トルク指令 |
+| `0x30`〜`0x34` | `TORQUE_CMD_X/Y` | R/W | Q16.16 | 拡張 6-DoF: RCS ロール / ピッチトルク指令 |
+| `0x38`〜`0x3C` | `WHEEL_TORQUE_X/Y` | R/W | Q16.16 | 拡張 6-DoF: リアクションホイール X軸 / Y軸トルク指令 |
+| `0x40` | `RCS_PULSE_MASK` | R/W | `uint32` (`[11:0]`) | **12ch RCS 直接パルス噴射マスク**（Bit $0 \sim 11$ が T0〜T11 に対応、E-STOP 連動遮断） |
+| `0x44` | `ACTUATOR_MODE` | R/W | `uint32` | FDIR / アクチュエータ動作モード（UI 表示同期用） |
+| `0x48`〜`0x4C` | `HW_TIMESTAMP_LO/HI` | R | `uint64` (`us`) | ハードウェア単調時刻カウンタ（SysID 同期・航法積分用） |
+| `0x50`〜`0x58` | `IMU_GYRO_X/Y/Z` | R | Q16.16 [rad/s] | 3軸ジャイロ角速度生データ（SysID $\Delta\omega$ 観測用） |
 
-### (2) Python 制御 API (`SpaceGuidanceHardware`)
+*(※ `OfficialReferee` のスコアや破損ノズル正解値 `thruster_health` は `/dev/uio0` 空間から完全に除外されており、PS 側からは参照できません)*
 
-`pilot.py` から標準提供されている高水準 API を呼び出して制御します：
+### (2) Python 制御 API (`SgAvionics`)
+
+`pilot.py` からゼロ依存 Rust ライブラリ `libsg_avionics.so` の `ctypes` ラッパー（`ros2/nodes/sg_avionics.py`）を呼び出して制御します：
 
 ```python
-hw = SpaceGuidanceHardware()
+from sg_avionics import SgAvionics
 
-# 1. テレメトリ取得 (3D姿勢・角速度・ホイール回転数・健全性マスク含む)
-tlm = hw.read_registers()
-# tlm["pos_x"], tlm["pos_y"], tlm["pos_z"]
-# tlm["roll"], tlm["pitch"], tlm["yaw"]
-# tlm["omega_x"], tlm["omega_y"], tlm["omega_z"]
-# tlm["wheel_rpm_x"], tlm["wheel_rpm_y"], tlm["wheel_rpm_z"]
-# tlm["thruster_health"] (0x0FFF: 全12基正常)
+hw = SgAvionics("/dev/uio0")
+hw.set_safety_limit(1.0)
+hw.engage(mission_engage=True)
+
+# 1. 生レジスタからの航法・IMU状態取得 (thruster_health 等の神視点データは存在しない)
+nav = hw.read_nav()
+# nav.pos_x, nav.pos_y, nav.pos_z
+# nav.roll, nav.pitch, nav.yaw
+# nav.omega_x, nav.omega_y, nav.omega_z
+# nav.wheel_rpm_x, nav.wheel_rpm_y, nav.wheel_rpm_z
 
 # 2. 3軸リアクションホイール専用指令 (推進剤消費ゼロ)
-hw.write_reaction_wheel(wheel_torque_z, wheel_torque_x=0.0, wheel_torque_y=0.0)
+hw.write_cmd(wheel_torque_x=wx_cmd, wheel_torque_y=wy_cmd, wheel_torque_z=wz_cmd)
 
-# 3. ノズル単発マイクロパルス噴射 (SysID用)
-hw.write_thruster_pulse(1 << nozzle_id)
+# 3. ノズル単発パルス噴射 + HW_TIMESTAMP同期待機 (Phase 2 SysID)
+hw.write_cmd(rcs_pulse_mask=(1 << nozzle_id), actuator_mode=2)
+nav = hw.wait_sim_us(40_000, kick_wdt=True)
 
-# 4. 複合制御コマンド書き込み
-hw.write_commands(
-    thrust_x=0.0, thrust_y=0.0, torque=rcs_torque_z,
-    wheel_torque=wheel_torque_z, fdir_mode=3,
-    thrust_z=active_burn_mask, # 生存ノズルマスク
-    wheel_torque_x=wheel_cmd_x, wheel_torque_y=wheel_cmd_y
+# 4. 複合制御コマンド書き込み (生存ノズルマスク + RW制動)
+hw.write_cmd(
+    wheel_torque_x=wheel_cmd_x,
+    wheel_torque_y=wheel_cmd_y,
+    wheel_torque_z=wheel_torque_z,
+    rcs_pulse_mask=active_burn_mask,
+    actuator_mode=3,
 )
 
 # 5. ウォッチドッグ更新
@@ -148,10 +156,10 @@ hw.kick_watchdog()
 
 ## 5. 攻略手順：自律復旧 4大フェーズ (Recovery Sequence Walkthrough)
 
-### Phase 0: 衝突緊急事態検知 & プロローグ観察 (T = 0 〜 4.5s)
-衝突直後は巨大な衝撃力積により 3軸タンブリングが発生しています。
-* 最初の 4.5 秒間は機体のセンサ値（$\omega_x, \omega_y, \omega_z$）をサンプリングし、回転レートを正確に把握します。
-* この間、Orbit Viewer 上では衝突ショックウェーブ、破片火花、ノズル破損を示す赤色ブラケット、燃料蒸気のリーク軌跡が可視化されます。
+### Phase 0: 衝突緊急事態検知 & プロローグ観察 (T = 0.6s 衝突 / 1.5s 以降判定)
+`T = 0.6s` 時点でデブリ直撃による衝撃力積を受け、3軸高速タンブリングが発生します（デタンブル達成監視は `T >= 1.5s` から開始）。
+* 機体のジャイロ計測値（`nav.omega_x`, `nav.omega_y`, `nav.omega_z`）から衝撃と初期回転レートを把握します。
+* Web UI 上では衝突ショックウェーブ、破片火花、ノズル破損位置、燃料蒸気のリーク軌跡が可視化されます（これらは外部物理プラントの観測 JSON のみへ配信され、PS 操縦コードへは渡りません）。
 
 ### Phase 1: 3D緊急デタンブル (Rate Damping & 3-Axis RW)
 * **3軸リアクションホイール最大トルク制動**:
@@ -160,8 +168,8 @@ hw.kick_watchdog()
   残留スピンに対して逆トルク噴射を行い、**全軸の角速度ノルム $|\vec{\omega}| < 0.05\text{ rad/s}$** を 0.5 秒以上維持することでデタンブル完了マイルストーンを達成します。
 
 ### Phase 2: 12チャンネル・オンライン・システム同定 (Online SysID)
-静止後、全12基のスラスタを順次 30ms 程度微小パルス噴射（`hw.write_thruster_pulse(1 << i)`）し、IMU の角加速度応答 $\Delta \vec{\omega}$ を計測します：
-* 健全ノズル: 明確な回転応答（$|\Delta \vec{\omega}| > 0.012\text{ rad/s}$）が観測される。
+静止後、全12基のスラスタを順次短パルス噴射（`hw.write_cmd(rcs_pulse_mask=1 << i)` ＋ `hw.wait_sim_us(...)`）し、IMU の角加速度応答 $\Delta \vec{\omega}$ を計測します：
+* 健全ノズル: 明確な回転応答（$|\Delta \vec{\omega}|$ の閾値超過）が観測される。
 * 破損ノズル: **応答ゼロ**。
 * 健全と確認できたノズル番号を「生存ノズルセット」として記録します。
 
@@ -175,7 +183,7 @@ hw.kick_watchdog()
 
 ## 6. 採点基準 & 公式審判システム (Official Referee SSOT)
 
-物理デーモン内の `OfficialReferee` エンジンが 100Hz 周期で一元的に判定します：
+外部物理プラント（`space_physics_plant`）内の `OfficialReferee` エンジンが 100Hz 周期で一元的に判定します：
 
 $$\text{Final Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
 
@@ -329,125 +337,115 @@ bash scenario/05_panic_control/run.sh --seed 0x1337
 
 # 3. 任意のカオスシードで未知の衝突方向・破損パターンをストレステスト
 bash scenario/05_panic_control/run.sh --seed 0xCAFE
-
-# 4. ヘッドレス・高速ミッション実行スクリプト
-bash scenario/05_panic_control/run_mission.sh --seed 0x1337
 ```
 
 ---
 
 ## 9. 発展課題：他言語 (C++ / Rust) による自律操縦チャレンジ (Multi-Language Flight Software Challenge)
 
-本プラグインでは標準の自律制御スクリプトとして Python（`pilot.py`）を提供していますが、**SG-FBB の本体エンジン（物理デーモン、公式審判 SSOT、Three.js 3D ダッシュボード）側には一切変更を加えることなく、C++ や Rust などのコンパイル言語で自作 pilot を開発して挑むことが可能**です。
+本プラグインでは標準の自律制御スクリプトとして Python（`pilot.py`）を提供していますが、**SG-FBB のハードウェア IP（`rtl/space_guidance_top.v`）および外部物理プラント（`space_physics_plant`）・Web 3D ダッシュボード側を変更することなく、C++ や Rust などのコンパイル言語で自作 pilot を開発して挑むことが可能**です。
 
-これは、宇宙航空分野で実際に求められる **「GC（ガベージコレクション）によるジッターのない、マイクロ秒精度の高信頼性フライトソフトウェア（FSW）」** の開発体験をそのまま実践できる設計となっています。
+これは、宇宙航空分野で実際に求められる **「GC によるジッターのない、マイクロ秒精度の高信頼性フライトソフトウェア（FSW）」** の開発体験をそのまま実践できる設計となっています。
 
-### (1) なぜ本体無変更で他言語対応できるのか？（疎結合 ABI アーキテクチャ）
+### (1) なぜ本体無変更で他言語対応できるのか？（統一 `/dev/uio0` MMIO ＋ `avionics_rs` 基盤）
 
-SG-FBB の通信基盤は、特定言語の RPC やフレームワークに依存せず、**OS の POSIX 共有メモリ（`/dev/shm/fbb_space_guidance_shm`）上に配置された 496 バイトの C 構造体（`ShmSpaceGuidance`）** のみを共通規格（ABI）としています。
+SG-FBB の制御インターフェースは、仮想環境（F-BB C-Shim）と実機 Zynq Linux 共通の **`/dev/uio0` 40 レジスタ AXI4-Lite MMIO（`0x00`〜`0x9C`）** に統一されています。さらに依存パッケージゼロの Rust クレート **`avionics_rs`**（`rlib` / `cdylib`）を同梱しているため、Rust からは `rlib` を直接リンクでき、C++ からは `/dev/uio0` の `mmap` または `libsg_avionics.so` の C ABI を利用できます。
 
 ```mermaid
 flowchart LR
-    subgraph SG_ENGINE["SG-FBB 共通コア (変更一切不要)"]
-        DAEMON["C++17 物理・審判デーモン<br/>(100Hz 剛体力学 & 公式スコアリング)"]
-        DASHBOARD["Web 3D ダッシュボード<br/>(Three.js Orbit Viewer / Scorecard)"]
+    subgraph SG_CORE["PL (RTL) & 外部物理プラント (変更不要)"]
+        RTL["Verilator RTL (space_guidance_top.v)<br/>& FbbPlantBridge"]
+        PLANT["space_physics_plant + OfficialReferee"]
+        DASHBOARD["Web 3D ダッシュボード<br/>(/tmp/fbb_scenario_telemetry.json)"]
+        RTL <--> PLANT --> DASHBOARD
     end
 
-    SHM[("POSIX 共有メモリ (496 B)<br/>/dev/shm/fbb_space_guidance_shm<br/>(struct ShmSpaceGuidance)")]
+    UIO[("/dev/uio0<br/>AXI4-Lite 40レジスタ MMIO (0x00〜0x9C)")]
 
-    DAEMON <-->|Seqlock 100Hz| SHM
-    DASHBOARD <---|WebSocket 30Hz| SHM
+    UIO <-->|F-BB C-Shim 透過同期| RTL
 
     subgraph PILOT_OPTIONS["自律操縦 Pilot (自由な言語を選択可能)"]
-        PY["標準: Python (pilot.py)<br/>・初心者向けプロトタイピング<br/>・SpaceGuidanceHardware クラス"]
-        CPP["C++20 (pilot.cpp)<br/>・STL / Eigen 行列演算<br/>・ポインタ直読による超低遅延"]
-        RUST["Rust (src/main.rs)<br/>・型安全 & ゼロコスト抽象化<br/>・GCジッター完全排除 (航空宇宙標準)"]
+        PY["標準: Python (pilot.py)<br/>・SgAvionics (ctypes -> libsg_avionics.so)"]
+        CPP["C++17 (pilot.cpp)<br/>・/dev/uio0 直接 mmap または C ABI 利用"]
+        RUST["Rust (pilot.rs)<br/>・avionics_rs (rlib 直結 / 外部依存ゼロ)"]
     end
 
-    SHM <-->|MMIO Direct Map| PY
-    SHM <-->|MMIO Direct Map| CPP
-    SHM <-->|MMIO Direct Map| RUST
+    UIO <-->|MMIO Direct Map| PY
+    UIO <-->|MMIO Direct Map| CPP
+    UIO <-->|MMIO Direct Map| RUST
 
     classDef core fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#fff;
     classDef shm fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#fff;
     classDef pilot fill:#14532d,stroke:#4ade80,stroke-width:2px,color:#fff;
-    class SG_ENGINE core;
-    class SHM shm;
+    class SG_CORE core;
+    class UIO shm;
     class PILOT_OPTIONS pilot;
 ```
 
 ---
 
-### (2) 共有メモリ仕様 (C 構造体インターフェース)
+### (2) ハードウェア MMIO 仕様 (`/dev/uio0` 経由)
 
-パイロット側は、プロジェクト共通ヘッダー [include/space_guidance_shm.h](../../include/space_guidance_shm.h) の `struct ShmSpaceGuidance` をメモリマップするだけで、全テレメトリの取得と推力指令の書き込みが完了します。
+C++ や Rust のパイロットは、`/dev/uio0` の 4096 バイト領域を `mmap`（`PROT_READ | PROT_WRITE, MAP_SHARED`）し、Q16.16 固定小数点形式（$1.0 = \text{0x00010000}$）で読み書きします（詳細は [rtl/README.md](../../rtl/README.md) および [avionics_rs/src/regs.rs](../../avionics_rs/src/regs.rs) 参照）：
 
-* **初動トリガー (ADR #002)**: `cr_ctrl |= 0x08` を書き込んだ瞬間、公式タイマーが自動始動します。
-* **テレメトリ直読 (8バイト浮動小数点)**: `ext.omega_x`, `ext.omega_y`, `ext.omega_z`, `pos_x`, `vel_x`, `fuel` など
-* **制御コマンド直書 (Q16.16 固定小数点 / 整数)**: `torque_x_cmd`, `torque_y_cmd`, `torque_cmd`, `wheel_torque_x_cmd`, `thrust_cmd_x` など
+* **システム有効化 & 初動トリガー (ADR #002)**: `0x00` (`CR_CTRL`) へ `0x09`（`ENABLE | MISSION_ENGAGE`）を書き込んだ瞬間、公式タイマーが自動始動します。
+* **テレメトリ生値読出し (Q16.16)**: `0x50..0x58` (`IMU_GYRO_X/Y/Z`)、`0x74..0x7C` (`RANGE_X/Y/Z`)、`0x48..0x4C` (`HW_TIMESTAMP_LO/HI`) など
+* **制御コマンド書込み (Q16.16 / Bitmask)**: `0x24` (`WATCHDOG_KICK`), `0x30..0x3C` (`TORQUE_CMD_X/Y`, `WHEEL_TORQUE_X/Y`), `0x40` (`RCS_PULSE_MASK`) など
 
 ---
 
-### (3) C++ による Pilot 実装案
+### (3) C++ による Pilot 実装イメージ
 
-C++ では、標準の POSIX `mmap` を用いてポインタを取得するだけで、最小限のオーバーヘッドで 100Hz 制御ループを構築できます。
+C++ では、`/dev/uio0` を開いて 32-bit `volatile uint32_t*` として `mmap` するだけで、F-BB C-Shim 経由で Verilator RTL と直接通信できます。
 
 ```cpp
-// pilot.cpp
-#include "../../include/space_guidance_shm.h"
+// pilot.cpp (/dev/uio0 直接 MMIO 例)
+#include <cstdint>
 #include <fcntl.h>
+#include <iostream>
 #include <sys/mman.h>
 #include <unistd.h>
-#include <iostream>
-#include <cmath>
+
+static inline int32_t to_q16(double v) { return static_cast<int32_t>(v * 65536.0); }
+static inline double from_q16(uint32_t r) { return static_cast<int32_t>(r) / 65536.0; }
 
 int main() {
-    int fd = open(SPACE_GUIDANCE_SHM_PATH, O_RDWR);
-    if (fd < 0) {
-        std::cerr << "Failed to open shared memory: " << SPACE_GUIDANCE_SHM_PATH << std::endl;
-        return 1;
-    }
-    auto* regs = static_cast<volatile ShmSpaceGuidance*>(
+    int fd = open("/dev/uio0", O_RDWR);
+    if (fd < 0) return 1;
+    auto* mmio = static_cast<volatile uint32_t*>(
         mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
 
-    // 1. 初動トリガー送信 (公式審判タイマー始動)
-    regs->cr_ctrl |= 0x08;
-    std::cout << "[C++ Pilot] Mission Engaged! Starting Rate Damping..." << std::endl;
+    mmio[0x20 / 4] = 0x00010000u; // SAFETY_LIMIT = 1.0
+    mmio[0x00 / 4] = 0x09u;       // CR_CTRL = ENABLE | MISSION_ENGAGE
 
-    // 2. 100Hz 制御ループ
-    while (regs->pos_x < 35.0 && regs->fuel > 0.0) {
-        regs->watchdog_kick = 1; // WDT クリア
-
-        // 3軸角速度の直読
-        double wx = regs->ext.omega_x;
-        double wy = regs->ext.omega_y;
-        double wz = regs->ext.omega_z;
-
-        // レートダンピング指令 (PD逆トルク / Q16.16)
-        regs->torque_x_cmd = static_cast<int32_t>(-wx * 0.85 * 65536.0);
-        regs->torque_y_cmd = static_cast<int32_t>(-wy * 0.85 * 65536.0);
-        regs->torque_cmd   = static_cast<int32_t>(-wz * 0.85 * 65536.0);
-
-        usleep(10000); // 10ms (100Hz)
+    while (from_q16(mmio[0x74 / 4]) < 35.0) {
+        mmio[0x24 / 4] = 1u; // WATCHDOG_KICK (WO)
+        double wx = from_q16(mmio[0x50 / 4]);
+        double wy = from_q16(mmio[0x54 / 4]);
+        double wz = from_q16(mmio[0x58 / 4]);
+        mmio[0x38 / 4] = static_cast<uint32_t>(to_q16(-wx * 0.85)); // WHEEL_TORQUE_X
+        mmio[0x3C / 4] = static_cast<uint32_t>(to_q16(-wy * 0.85)); // WHEEL_TORQUE_Y
+        mmio[0x2C / 4] = static_cast<uint32_t>(to_q16(-wz * 0.85)); // WHEEL_TORQUE_CMD
+        usleep(20000);
     }
 
-    std::cout << "[C++ Pilot] Safe orbit reached or mission ended." << std::endl;
-    munmap(const_cast<ShmSpaceGuidance*>(regs), 4096);
+    mmio[0x00 / 4] = 0u;
+    munmap(const_cast<uint32_t*>(mmio), 4096);
     close(fd);
     return 0;
 }
 ```
 
-> **ビルド方法 (Makefile / CMake)**:
+> **ビルド方法**:
 > ```bash
-> g++ -O3 -std=c++17 pilot.cpp -lpthread -o pilot_cpp
+> g++ -O3 -std=c++17 pilot.cpp -o pilot_cpp
 > ```
 
 ---
 
-### (4) Rust による Pilot 実装案
+### (4) Rust (`sg_avionics` `rlib`) による Pilot 実装イメージ
 
-Rust では、`memmap2` クレートを用いて共有メモリを安全にラップすることで、宇宙機フライトソフトウェアに不可欠な **メモリ安全性** と **GCレスの決定論的リアルタイム性能** を両立できます。
+Rust では、本リポジトリ同梱のゼロ依存クレート **`sg_avionics`**（[avionics_rs/](../../avionics_rs)）をそのままリンクするだけで、`/dev/uio0` HAL と航法推定（`SgNavState`）を共有して開発できます：
 
 ```toml
 # Cargo.toml
@@ -457,52 +455,44 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-memmap2 = "0.9"
+sg_avionics = { path = "../../avionics_rs" }
 ```
 
 ```rust
 // src/main.rs
-use std::fs::OpenOptions;
+use sg_avionics::{
+    hal::{read_raw_regs, write_control_cmd},
+    regs::{CR_ENABLE, CR_MISSION_ENGAGE, REG_CR_CTRL, REG_SAFETY_LIMIT, REG_WATCHDOG_KICK, f64_to_q16},
+    Navigator, RegBus, SgControlCmd, UioMmio,
+};
 use std::thread::sleep;
 use std::time::Duration;
-use memmap2::MmapMut;
 
-// C言語構造体のアライメント整合
-#[repr(C, packed(4))]
-struct PilotBridge {
-    cr_ctrl: u32,
-    _pad1: [u8; 12],
-    thrust_cmd_x: u32,
-    _pad2: [u8; 8],
-    torque_cmd: u32,
-    _pad3: [u8; 4],
-    watchdog_kick: u32,
-    _pad4: [u8; 8],
-    pos_x: f64,
-    // (必要に応じて include/space_guidance_shm.h と一致させる)
-}
+fn main() -> Result<(), i32> {
+    let bus = UioMmio::open("/dev/uio0")?;
+    let mut nav_est = Navigator::new();
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/shm/fbb_space_guidance_shm")?;
-
-    let mut mmap = unsafe { MmapMut::map_mut(&file)? };
-    let bridge = unsafe { &mut *(mmap.as_mut_ptr() as *mut PilotBridge) };
-
-    // 公式タイマー始動
-    bridge.cr_ctrl |= 0x08;
-    println!("[Rust Pilot] Autonomous Mission Started (Zero-GC Realtime).");
+    bus.write_u32(REG_SAFETY_LIMIT, f64_to_q16(1.0));
+    bus.write_u32(REG_CR_CTRL, CR_ENABLE | CR_MISSION_ENGAGE);
 
     loop {
-        bridge.watchdog_kick = 1;
-        if bridge.pos_x >= 35.0 {
-            println!("[Rust Pilot] Safe corridor escaped successfully!");
+        bus.write_u32(REG_WATCHDOG_KICK, 1);
+        let raw = read_raw_regs(&bus);
+        let nav = nav_est.update(&raw);
+        if nav.pos_x >= 35.0 {
+            println!("[Rust Pilot] Safe corridor escaped at X={:.2}m!", nav.pos_x);
             break;
         }
-        sleep(Duration::from_millis(10));
+        let cmd = SgControlCmd {
+            wheel_torque_x: (-nav.omega_x * 0.85).clamp(-1.0, 1.0),
+            wheel_torque_y: (-nav.omega_y * 0.85).clamp(-1.0, 1.0),
+            wheel_torque_z: (-nav.omega_z * 0.85).clamp(-1.0, 1.0),
+            ..Default::default()
+        };
+        write_control_cmd(&bus, &cmd);
+        sleep(Duration::from_millis(20));
     }
+    bus.write_u32(REG_CR_CTRL, 0);
     Ok(())
 }
 ```
@@ -514,9 +504,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ---
 
-### (5) 起動スクリプト（`run.sh`）のハイブリッド自動認識化
+### (5) 共通ランナー（`scripts/run_stage.sh`）でのバイナリ切替アイデア
 
-[run.sh](run.sh) のパイロット起動部を以下のように拡張することで、**「コンパイル済みバイナリ（C++ / Rust）が存在すれば優先起動し、無ければ標準の Python スクリプトを実行する」** という完全透過な運用が可能です：
+[scripts/run_stage.sh](../../scripts/run_stage.sh) のパイロット起動部を拡張すれば、**「コンパイル済みバイナリ（C++ / Rust）が存在すれば優先起動し、無ければ標準の Python スクリプトを実行する」** 運用も容易に構築できます：
 
 ```bash
 # バイナリ優先起動ロジックの例
@@ -532,5 +522,5 @@ else
 fi
 ```
 
-このように、受講生やチャレンジャーは **「アルゴリズム先行で素早く試す Python」** から、**「実機宇宙機FSWを見据えた C++ / Rust による極限の制御周期・低遅延化」** へと、同一ステージ・同一レギュレーションのままシームレスにステップアップできます。
+この構成により、**「アルゴリズム先行で素早く試す Python (`pilot.py`)」** から、**「実機宇宙機 FSW を見据えた Rust (`avionics_rs`) / C++ による低遅延制御」** へと、同一の `/dev/uio0` ＋ Verilator RTL 環境のままシームレスにステップアップできます。
 

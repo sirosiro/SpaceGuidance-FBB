@@ -30,7 +30,7 @@
     {
       "bus": "axil",
       "compatible": "fbb,space-guidance",
-      "binary": "bin/space_guidance_daemon",
+      "binary": "bin/space_physics_plant",
       "default_args": [
         "--base",
         "0x43C00000"
