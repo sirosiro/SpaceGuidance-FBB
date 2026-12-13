@@ -337,6 +337,24 @@
                     "pitch": 0
                 }
             }
+        },
+        "chaos": {
+            "enabled": false,
+            "mode": "off",
+            "seed": "516772288967091",
+            "rate": 0.01,
+            "stall_min": 8,
+            "stall_max": 32,
+            "plant_sync_mode": "realtime",
+            "targets": {
+                "i2c": true,
+                "spi": true,
+                "uio": true,
+                "can": true,
+                "cdma": true,
+                "axi_stall": true,
+                "plant_bitflip": true
+            }
         }
     }
 }

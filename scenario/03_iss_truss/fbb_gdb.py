@@ -215,6 +215,11 @@ FBB_DEVICES = [
                 "name": "HW_CAP_INFO",
                 "offset": 156,
                 "direction": "RO"
+            },
+            {
+                "name": "STEP_COMMIT",
+                "offset": 160,
+                "direction": "WO"
             }
         ]
     },

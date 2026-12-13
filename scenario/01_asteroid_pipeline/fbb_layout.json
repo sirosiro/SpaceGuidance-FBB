@@ -334,11 +334,29 @@
         "panes": {
             "sg-orbit-viewer": {
                 "cameraPreset": "cinema",
-                "zoom": 1.9,
+                "zoom": 1,
                 "userOffset": {
-                    "yaw": 0.042,
-                    "pitch": 0.147
+                    "yaw": 0,
+                    "pitch": 0
                 }
+            }
+        },
+        "chaos": {
+            "enabled": false,
+            "mode": "off",
+            "seed": "484339777660593",
+            "rate": 0.01,
+            "stall_min": 8,
+            "stall_max": 32,
+            "plant_sync_mode": "realtime",
+            "targets": {
+                "i2c": true,
+                "spi": true,
+                "uio": true,
+                "can": true,
+                "cdma": true,
+                "axi_stall": true,
+                "plant_bitflip": true
             }
         }
     }

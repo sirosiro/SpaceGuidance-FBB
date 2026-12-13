@@ -1,6 +1,6 @@
 use core::ffi::{c_char, CStr};
 
-use crate::hal::{read_raw_regs, write_control_cmd, RegBus, SgControlCmd, SgRawRegs, UioMmio};
+use crate::hal::{commit_step, read_raw_regs, write_control_cmd, RegBus, SgControlCmd, SgRawRegs, UioMmio};
 use crate::navigator::{Navigator, SgNavState};
 use crate::regs::*;
 
@@ -126,5 +126,14 @@ pub unsafe extern "C" fn sg_set_safety_limit(handle: *mut SgHandle, limit: f64) 
         return -1;
     }
     (&*handle).mmio.write_u32(REG_SAFETY_LIMIT, f64_to_q16(limit.abs()));
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sg_commit_step(handle: *mut SgHandle) -> i32 {
+    if handle.is_null() {
+        return -1;
+    }
+    commit_step(&(&*handle).mmio);
     0
 }

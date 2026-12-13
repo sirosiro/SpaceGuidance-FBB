@@ -181,7 +181,7 @@
             "title": "SG Pilot Code Editor"
         }
     },
-    "activeGroup": "7",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
@@ -336,6 +336,24 @@
                     "yaw": 0,
                     "pitch": 0
                 }
+            }
+        },
+        "chaos": {
+            "enabled": true,
+            "mode": "random",
+            "seed": "2851859782896169",
+            "rate": 0.01,
+            "stall_min": 8,
+            "stall_max": 32,
+            "plant_sync_mode": "realtime",
+            "targets": {
+                "i2c": true,
+                "spi": true,
+                "uio": true,
+                "can": true,
+                "cdma": true,
+                "axi_stall": true,
+                "plant_bitflip": true
             }
         }
     }

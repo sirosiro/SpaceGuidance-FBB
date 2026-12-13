@@ -67,6 +67,8 @@ mod tests {
         assert!((q16_to_f64(bus.read_u32(regs::REG_THRUST_CMD_Y)) + 0.25).abs() < 1e-5);
         assert_eq!(bus.read_u32(regs::REG_RCS_PULSE_MASK), 0x0FFF);
         assert_eq!(bus.read_u32(regs::REG_CR_CTRL), regs::CR_ENABLE | regs::CR_MISSION_ENGAGE);
+        hal::commit_step(&bus);
+        assert_eq!(bus.read_u32(regs::REG_STEP_COMMIT), 1);
     }
 
     #[test]

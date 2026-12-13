@@ -13,7 +13,7 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 407
+                    "size": 435.51288376934826
                 },
                 {
                     "type": "branch",
@@ -43,46 +43,52 @@
                             "size": 506
                         }
                     ],
-                    "size": 920
-                },
-                {
-                    "type": "leaf",
-                    "data": {
-                        "views": [
-                            "chaosEngine"
-                        ],
-                        "activeView": "chaosEngine",
-                        "id": "1"
-                    },
-                    "size": 432
+                    "size": 976.4871162306517
                 },
                 {
                     "type": "branch",
                     "data": [
                         {
-                            "type": "leaf",
-                            "data": {
-                                "views": [
-                                    "sg-chaos-fdir"
-                                ],
-                                "activeView": "sg-chaos-fdir",
-                                "id": "8"
-                            },
-                            "size": 464
+                            "type": "branch",
+                            "data": [
+                                {
+                                    "type": "leaf",
+                                    "data": {
+                                        "views": [
+                                            "sg-telemetry-gauge"
+                                        ],
+                                        "activeView": "sg-telemetry-gauge",
+                                        "id": "2"
+                                    },
+                                    "size": 353
+                                },
+                                {
+                                    "type": "leaf",
+                                    "data": {
+                                        "views": [
+                                            "sg-chaos-fdir"
+                                        ],
+                                        "activeView": "sg-chaos-fdir",
+                                        "id": "8"
+                                    },
+                                    "size": 353
+                                }
+                            ],
+                            "size": 489
                         },
                         {
                             "type": "leaf",
                             "data": {
                                 "views": [
-                                    "sg-telemetry-gauge"
+                                    "chaosEngine"
                                 ],
-                                "activeView": "sg-telemetry-gauge",
-                                "id": "6"
+                                "activeView": "chaosEngine",
+                                "id": "1"
                             },
-                            "size": 696
+                            "size": 671
                         }
                     ],
-                    "size": 359
+                    "size": 706
                 }
             ],
             "size": 1160
@@ -166,7 +172,7 @@
             "title": "SG Telemetry & C&W"
         }
     },
-    "activeGroup": "1",
+    "activeGroup": "5",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
@@ -317,11 +323,29 @@
         "panes": {
             "sg-orbit-viewer": {
                 "cameraPreset": "cinema",
-                "zoom": 1.6,
+                "zoom": 1,
                 "userOffset": {
-                    "yaw": -0.007,
+                    "yaw": 0,
                     "pitch": 0
                 }
+            }
+        },
+        "chaos": {
+            "enabled": false,
+            "mode": "off",
+            "seed": "6476482110782859",
+            "rate": 0.01,
+            "stall_min": 8,
+            "stall_max": 32,
+            "plant_sync_mode": "realtime",
+            "targets": {
+                "i2c": true,
+                "spi": true,
+                "uio": true,
+                "can": true,
+                "cdma": true,
+                "axi_stall": true,
+                "plant_bitflip": true
             }
         }
     }

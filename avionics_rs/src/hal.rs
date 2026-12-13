@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr::{read_volatile, write_volatile};
+use core::sync::atomic::{fence, Ordering};
 use std::ffi::CString;
 
 use crate::regs::*;
@@ -201,4 +202,9 @@ pub fn write_control_cmd<B: RegBus>(bus: &B, cmd: &SgControlCmd) {
     if cmd.ctrl_flags != 0 {
         bus.write_u32(REG_CR_CTRL, cmd.ctrl_flags);
     }
+}
+
+pub fn commit_step<B: RegBus>(bus: &B) {
+    fence(Ordering::Release);
+    bus.write_u32(REG_STEP_COMMIT, 1);
 }

@@ -2,6 +2,7 @@
 /include/ "config.dts"
 
 &vfpga_reg {
+    fbb,plant-sync-reg = "STEP_COMMIT";
     registers =
         /* 0x00 - 0x44: Control, Safety Interlock & Multi-Axis Actuators */
         "CR_CTRL          @ 0x00 : RW",
@@ -45,5 +46,6 @@
         "LOAD_CELL_Q16    @ 0x90 : RO",
         "AUX_SENSOR_0     @ 0x94 : RO",
         "AUX_SENSOR_1     @ 0x98 : RO",
-        "HW_CAP_INFO      @ 0x9C : RO";
+        "HW_CAP_INFO      @ 0x9C : RO",
+        "STEP_COMMIT      @ 0xA0 : WO";
 };

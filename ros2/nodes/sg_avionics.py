@@ -146,6 +146,9 @@ _LIB.sg_inject_seu.restype = ctypes.c_int32
 _LIB.sg_set_safety_limit.argtypes = [ctypes.c_void_p, ctypes.c_double]
 _LIB.sg_set_safety_limit.restype = ctypes.c_int32
 
+_LIB.sg_commit_step.argtypes = [ctypes.c_void_p]
+_LIB.sg_commit_step.restype = ctypes.c_int32
+
 
 class UartTee:
     """
@@ -234,8 +237,14 @@ class SgAvionics:
             raise RuntimeError(f"sg_read_nav failed with code {rc}")
         return nav
 
+    def commit_step(self):
+        rc = _LIB.sg_commit_step(self._handle)
+        if rc != 0:
+            raise RuntimeError(f"sg_commit_step failed with code {rc}")
+
     def engage(self, mission_engage: bool = True):
         _LIB.sg_set_enable(self._handle, 1, 1 if mission_engage else 0)
+        self.commit_step()
 
     def stop(self):
         self.write_cmd()
@@ -293,13 +302,32 @@ class SgAvionics:
         """Poll HW_TIMESTAMP via /dev/uio0 until delta_us microseconds elapse in simulation clock."""
         nav = self.read_nav()
         target_ts = nav.timestamp_us + int(delta_us)
-        poll_sleep = 0.0005 if os.getenv("FBB_PLANT_REALTIME") == "0" else 0.002
+        poll_sleep = 0.0002 if os.getenv("FBB_PLANT_REALTIME") == "0" else 0.002
         deadline = time.monotonic() + timeout_s
-        while nav.timestamp_us < target_ts and time.monotonic() < deadline:
+        sync_commit = os.getenv("FBB_PLANT_SYNC_MODE", "").lower() in ("commit", "lockstep")
+        last_ts = nav.timestamp_us
+        last_kick = time.monotonic()
+
+        if nav.timestamp_us < target_ts:
             if kick_wdt:
                 self.kick_watchdog()
+                last_kick = time.monotonic()
+            self.commit_step()
+
+        while nav.timestamp_us < target_ts and time.monotonic() < deadline:
             time.sleep(poll_sleep)
             nav = self.read_nav()
+            if nav.timestamp_us >= target_ts:
+                break
+            if nav.timestamp_us > last_ts:
+                last_ts = nav.timestamp_us
+                if kick_wdt:
+                    self.kick_watchdog()
+                    last_kick = time.monotonic()
+                self.commit_step()
+            elif not sync_commit and kick_wdt and (time.monotonic() - last_kick) >= 0.002:
+                self.kick_watchdog()
+                last_kick = time.monotonic()
         return nav
 
     def set_inspection_scan(

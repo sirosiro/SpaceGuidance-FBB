@@ -43,6 +43,7 @@ pub const REG_LOAD_CELL_Q16: usize = 0x90;
 pub const REG_AUX_SENSOR_0: usize = 0x94;
 pub const REG_AUX_SENSOR_1: usize = 0x98;
 pub const REG_HW_CAP_INFO: usize = 0x9C;
+pub const REG_STEP_COMMIT: usize = 0xA0;
 
 // CR_CTRL Bits
 pub const CR_ENABLE: u32 = 1 << 0;

@@ -150,3 +150,13 @@ flowchart LR
   - **Rationale**:
     - 学習者が「PS → `/dev/uio0` → PL (RTL) → 物理プラント」という本物の Zynq FPGA システムの因果律を体験でき、WDT・E-STOP・SEU・クランプ・PWM の実ハードウェア挙動をライブ検証可能にするため。
     - 外部依存ゼロの Rust `rlib` / `cdylib` と `ctypes` の組み合わせにより、ビルド複雑性と `LD_PRELOAD`（C-Shim）互換リスクを最小化しつつ、Python・Rust・C++ 間で航法アルゴリズムの Single Source of Truth を確立するため。
+
+- **2026-12-13: ADR #005 F-BB ADR #019 汎用 `: WO` コミットストローブ (`STEP_COMMIT @ 0xA0`) による 100% 決定論的ステップ同期の採用**
+  - **Context**:
+    F-BB の `plant_bitflip` カオス障害注入（Fixed Seed）で耐障害性を検証する際、`vfpga_sim` の実時間タイマーと `pilot.py` のポーリング（`wait_sim_us`）が非同期動作することで、OS スケジューリングや Python GC の揺らぎにより同一シードでも結果が分岐する課題があった。
+  - **Decision**:
+    1. 全 5 ステージの `config.gtr` において、`config.dts`（純粋な Linux 標準 DTS）には一切手を入れず、未使用 8-bit AXI4-Lite 空間へ `"STEP_COMMIT @ 0xA0 : WO"` および `fbb,plant-sync-reg = "STEP_COMMIT";` を宣言する。
+    2. `avionics_rs`（`REG_STEP_COMMIT = 0xA0` + Release メモリバリア付き `sg_commit_step()`）および `sg_avionics.py` において、`engage()` 完了時と `wait_sim_us()` の各ステップ待機境界（`HW_TIMESTAMP` 更新を確認してから次ステップ分を発行）で `STEP_COMMIT` を 1 回書き込む。
+    3. 既存の `pilot.py` / `pilot.default.py` ユーザーコードは一切変更せず（Zero-Touch）、実機 Zynq ハードウェア上でも未使用 WO オフセットへの書込みは無害な no-op（および将来のアトミック反映ストローブ）として 100% 実機透過性を維持する。
+  - **Rationale**:
+    - 学習者の `pilot.py` を無修正のまま、ダッシュボード（1 倍速）およびヘッドレス CI（`FBB_PLANT_REALTIME=0`）の双方で同一シードによる 100% ビット一致の再現検証を実現するため。
