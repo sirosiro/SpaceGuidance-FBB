@@ -189,13 +189,13 @@
             }
         },
         "hiddenTraceKeys": {
-            "vfpga_reg_CR_CTRL": false,
+            "vfpga_reg_CR_CTRL": true,
             "vfpga_reg_SR_STATUS": false,
             "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
             "vfpga_reg_THRUST_CMD_Y": false,
-            "vfpga_reg_THRUST_CMD_Z": false,
+            "vfpga_reg_THRUST_CMD_Z": true,
             "vfpga_reg_TORQUE_CMD": false,
             "vfpga_reg_SAFETY_LIMIT": false,
             "vfpga_reg_WATCHDOG_KICK": true,
@@ -312,7 +312,19 @@
             "vfpga_reg_EVENT_STR_12": true,
             "vfpga_reg_EVENT_STR_13": true,
             "vfpga_reg_EVENT_STR_14": true,
-            "vfpga_reg_EVENT_STR_15": true
+            "vfpga_reg_EVENT_STR_15": true,
+            "vfpga_reg_TORQUE_CMD_X": true,
+            "vfpga_reg_RANGE_Z": true,
+            "vfpga_reg_AUX_SENSOR_0": true,
+            "vfpga_reg_RW_TACH_X": true,
+            "vfpga_reg_STEP_COMMIT": false,
+            "vfpga_reg_HW_CAP_INFO": true,
+            "vfpga_reg_IMU_GYRO_Z": false,
+            "vfpga_reg_IMU_ACCEL_X": false,
+            "vfpga_reg_IMU_GYRO_X": false,
+            "vfpga_reg_HW_TIMESTAMP_LO": false,
+            "vfpga_reg_ACTUATOR_MODE": false,
+            "vfpga_reg_RCS_PULSE_MASK": false
         },
         "panes": {
             "sg-orbit-viewer": {
@@ -326,8 +338,8 @@
         },
         "chaos": {
             "enabled": true,
-            "mode": "random",
-            "seed": "408852454009969",
+            "mode": "fixed",
+            "seed": "0x1335",
             "rate": 0.01,
             "stall_min": 8,
             "stall_max": 32,

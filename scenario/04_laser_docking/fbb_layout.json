@@ -13,7 +13,7 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 435.51288376934826
+                    "size": 430
                 },
                 {
                     "type": "branch",
@@ -28,7 +28,7 @@
                                 "activeView": "sg-orbit-viewer",
                                 "id": "5"
                             },
-                            "size": 654
+                            "size": 788
                         },
                         {
                             "type": "leaf",
@@ -40,10 +40,10 @@
                                 "activeView": "registerTracer",
                                 "id": "7"
                             },
-                            "size": 506
+                            "size": 541
                         }
                     ],
-                    "size": 976.4871162306517
+                    "size": 1242
                 },
                 {
                     "type": "branch",
@@ -60,7 +60,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "2"
                                     },
-                                    "size": 353
+                                    "size": 364
                                 },
                                 {
                                     "type": "leaf",
@@ -71,10 +71,10 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 353
+                                    "size": 364
                                 }
                             ],
-                            "size": 489
+                            "size": 504
                         },
                         {
                             "type": "leaf",
@@ -85,16 +85,16 @@
                                 "activeView": "chaosEngine",
                                 "id": "1"
                             },
-                            "size": 671
+                            "size": 825
                         }
                     ],
-                    "size": 706
+                    "size": 728
                 }
             ],
-            "size": 1160
+            "size": 1329
         },
-        "width": 2118,
-        "height": 1160,
+        "width": 2400,
+        "height": 1329,
         "orientation": "HORIZONTAL"
     },
     "panels": {
@@ -147,13 +147,13 @@
             },
             "title": "UART: uart0"
         },
-        "chaosEngine": {
-            "id": "chaosEngine",
-            "contentComponent": "chaosEngine",
+        "sg-telemetry-gauge": {
+            "id": "sg-telemetry-gauge",
+            "contentComponent": "sg-telemetry-gauge",
             "params": {
-                "_componentName": "chaosEngine"
+                "_componentName": "sg-telemetry-gauge"
             },
-            "title": "Chaos & Fault Injection"
+            "title": "SG Telemetry & C&W"
         },
         "sg-chaos-fdir": {
             "id": "sg-chaos-fdir",
@@ -163,21 +163,21 @@
             },
             "title": "SG Chaos FDIR & Scorecard"
         },
-        "sg-telemetry-gauge": {
-            "id": "sg-telemetry-gauge",
-            "contentComponent": "sg-telemetry-gauge",
+        "chaosEngine": {
+            "id": "chaosEngine",
+            "contentComponent": "chaosEngine",
             "params": {
-                "_componentName": "sg-telemetry-gauge"
+                "_componentName": "chaosEngine"
             },
-            "title": "SG Telemetry & C&W"
+            "title": "Chaos & Fault Injection"
         }
     },
-    "activeGroup": "5",
+    "activeGroup": "1",
     "_fbb_pane_state": {
         "tracer": {
             "selectedGroup": "ALL",
             "mode": "zero_center",
-            "timebaseSpan": 100
+            "timebaseSpan": 50
         },
         "monitor": {
             "expandedDevices": {},
@@ -195,8 +195,8 @@
             }
         },
         "hiddenTraceKeys": {
-            "vfpga_reg_CR_CTRL": false,
-            "vfpga_reg_SR_STATUS": false,
+            "vfpga_reg_CR_CTRL": true,
+            "vfpga_reg_SR_STATUS": true,
             "vfpga_reg_SENSOR_RAW": true,
             "vfpga_reg_SENSOR_EDGE": false,
             "vfpga_reg_THRUST_CMD_X": false,
@@ -318,7 +318,10 @@
             "vfpga_reg_EVENT_STR_12": true,
             "vfpga_reg_EVENT_STR_13": true,
             "vfpga_reg_EVENT_STR_14": true,
-            "vfpga_reg_EVENT_STR_15": true
+            "vfpga_reg_EVENT_STR_15": true,
+            "vfpga_reg_RCS_PULSE_MASK": false,
+            "vfpga_reg_IMU_ACCEL_Y": false,
+            "vfpga_reg_STEP_COMMIT": true
         },
         "panes": {
             "sg-orbit-viewer": {
@@ -331,9 +334,9 @@
             }
         },
         "chaos": {
-            "enabled": false,
-            "mode": "off",
-            "seed": "6476482110782859",
+            "enabled": true,
+            "mode": "fixed",
+            "seed": "1126326765740835",
             "rate": 0.01,
             "stall_min": 8,
             "stall_max": 32,
