@@ -63,6 +63,7 @@ def run_pilot():
     gate_x_list = [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0]
     passed_gates = set()
     in_desat = False
+    goal_confirm = 0
 
     MAX_SLEW_RATE = 8.0
     prev_thrust_x = 0.0
@@ -87,20 +88,9 @@ def run_pilot():
             time.sleep(0.002)
             nav = hw.read_nav()
 
-        next_ts_us = nav.timestamp_us + STEP_US
-
         while True:
-            # HW_TIMESTAMP に同期して 50Hz で制御ステップを実行
-            poll_sleep = 0.0005 if os.getenv("FBB_PLANT_REALTIME") == "0" else 0.002
-            stall_deadline = time.monotonic() + 2.0
-            while nav.timestamp_us < next_ts_us:
-                if time.monotonic() > stall_deadline:
-                    break
-                time.sleep(poll_sleep)
-                nav = hw.read_nav()
-
-            next_ts_us = nav.timestamp_us + STEP_US
-            hw.kick_watchdog()
+            # HW_TIMESTAMP に同期して 50Hz で制御ステップを実行 (STEP_COMMIT 対応)
+            nav = hw.wait_sim_us(STEP_US, kick_wdt=True)
 
             pos_x = nav.pos_x
             pos_y = nav.pos_y
@@ -139,7 +129,7 @@ def run_pilot():
                 ff_ay = +2.5 * (k_w ** 2) * math.sin(ph) * (vel_x ** 2)
                 ff_az = -1.5 * (k_w ** 2) * math.sin(ph) * (vel_x ** 2)
 
-            if nav.sensor_raw != 0 and nav.sensor_saturated == 0:
+            if nav.sensor_raw != 0 and nav.sensor_saturated == 0 and abs(nav.sensor_edge_q16) <= 5.0:
                 error = nav.sensor_edge_q16
             else:
                 dy = pos_y - nom_y
@@ -158,11 +148,15 @@ def run_pilot():
                     )
 
             if pos_x >= 49.0:
-                print(
-                    f"\n[Pilot] Stage 1 Goal Reached! X={pos_x:.2f}m | "
-                    f"Fuel: {nav.fuel_pct:.1f}% | t={nav.timestamp_us/1e6:.2f}s"
-                )
-                break
+                goal_confirm += 1
+                if goal_confirm >= 3:
+                    print(
+                        f"\n[Pilot] Stage 1 Goal Reached! X={pos_x:.2f}m | "
+                        f"Fuel: {nav.fuel_pct:.1f}% | t={nav.timestamp_us/1e6:.2f}s"
+                    )
+                    break
+            else:
+                goal_confirm = 0
 
             fdir_mode = 1 if nav.sensor_saturated else 0
 
@@ -228,8 +222,6 @@ def run_pilot():
                 wheel_torque_z=wheel_torque_cmd,
                 actuator_mode=fdir_mode,
             )
-
-            nav = hw.read_nav()
 
     except KeyboardInterrupt:
         print("\n[Pilot] Manual abort.")

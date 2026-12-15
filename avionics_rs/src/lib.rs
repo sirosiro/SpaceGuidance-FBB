@@ -8,7 +8,7 @@ pub mod ffi;
 pub use ffi::*;
 pub use hal::{RegBus, SgControlCmd, SgRawRegs, UioMmio};
 pub use navigator::{Navigator, SgNavState};
-pub use regs::{f64_to_q16, q16_to_f64};
+pub use regs::{f64_to_q16, q16_to_f64, uq16_to_f64};
 
 #[cfg(test)]
 mod tests {
@@ -96,7 +96,85 @@ mod tests {
             if k == 20 {
                 assert!((st.vel_x - 1.20).abs() < 1e-3, "vel_x={}", st.vel_x);
                 assert!((st.dt_s - 0.01).abs() < 1e-9);
+                assert_eq!(st.nav_glitch_detected, 0);
             }
         }
+    }
+
+    #[test]
+    fn test_navigator_fdir_bit26_pos_and_velocity_protection() {
+        let mut nav = Navigator::new();
+        let mut raw = SgRawRegs {
+            hw_cap_info: 0x5347_0204, // stage 4
+            sr_status: regs::SR_ENABLED,
+            hw_timestamp_us: 10_000,
+            tank_fuel_q16: f64_to_q16(99.9),
+            ..Default::default()
+        };
+        let _ = nav.update(&raw);
+        raw.hw_timestamp_us = 20_000;
+        raw.range_q16[0] = 0x0000_02E0; // ~0.0112 m
+        let s1 = nav.update(&raw);
+        assert_eq!(s1.nav_glitch_detected, 0);
+
+        // Inject exact bit-26 warp from incident (0x000002E0 -> 0x040002E0 = +1024.0112 m)
+        raw.hw_timestamp_us = 30_000;
+        raw.range_q16[0] = 0x0400_02E0_u32 as i32;
+        let s2 = nav.update(&raw);
+        assert_eq!(s2.nav_glitch_detected, 1);
+        assert!(s2.pos_x < 1.0, "Warp pos_x leaked through: {}", s2.pos_x);
+        assert!(s2.vel_x.abs() < 5.0, "Velocity polluted by warp: {}", s2.vel_x);
+
+        // Recovery on next normal step
+        raw.hw_timestamp_us = 40_000;
+        raw.range_q16[0] = 0x0000_0300;
+        let s3 = nav.update(&raw);
+        assert_eq!(s3.nav_glitch_detected, 0);
+        assert!(s3.pos_x < 1.0);
+        assert!(s3.vel_x.abs() < 5.0);
+    }
+
+    #[test]
+    fn test_navigator_fdir_fuel_timestamp_stage_wrap_and_debris() {
+        let mut nav = Navigator::new();
+        let mut raw = SgRawRegs {
+            hw_cap_info: 0x5347_0205, // stage 5
+            sr_status: regs::SR_ENABLED,
+            hw_timestamp_us: 10_000,
+            tank_fuel_q16: f64_to_q16(99.5),
+            star_att_q16: [0, 0, f64_to_q16(3.12) as i32],
+            ..Default::default()
+        };
+        let _ = nav.update(&raw);
+
+        // Fuel bit-31 flip -> unsigned >100.5 -> rejected; timestamp bit-32 flip -> +10ms virtual step
+        raw.hw_timestamp_us = 20_000 + (1u64 << 32);
+        raw.tank_fuel_q16 = f64_to_q16(99.5) ^ 0x8000_0000;
+        raw.hw_cap_info = 0x5347_0201; // corrupted stage profile
+        // Debris impact impulse (~3.0 rad/s) inside Stage 5 envelope must pass cleanly
+        raw.imu_gyro_q16[2] = f64_to_q16(3.0) as i32;
+        // Yaw wrap across +pi -> -pi must pass cleanly
+        raw.star_att_q16[2] = f64_to_q16(-3.13) as i32;
+
+        let s = nav.update(&raw);
+        assert_eq!(s.nav_glitch_detected, 1);
+        assert_eq!(s.stage_profile, 5);
+        assert_eq!(s.timestamp_us, 20_000);
+        assert!((s.fuel_pct - 99.5).abs() < 1e-4, "fuel_pct={}", s.fuel_pct);
+        assert!((s.omega_z - 3.0).abs() < 1e-4, "debris omega_z={}", s.omega_z);
+        assert!((s.yaw + 3.13).abs() < 1e-4, "yaw wrap blocked: {}", s.yaw);
+
+        // Duplicate poll with same raw timestamp must not count as 2nd step or drift timestamp
+        let s_dup = nav.update(&raw);
+        assert_eq!(s_dup.timestamp_us, 20_000);
+
+        // Next real step resynchronizes seamlessly
+        raw.hw_timestamp_us = 30_000;
+        raw.tank_fuel_q16 = f64_to_q16(99.4);
+        raw.hw_cap_info = 0x5347_0205;
+        let s_next = nav.update(&raw);
+        assert_eq!(s_next.timestamp_us, 30_000);
+        assert_eq!(s_next.nav_glitch_detected, 0);
+        assert!((s_next.fuel_pct - 99.4).abs() < 1e-4);
     }
 }

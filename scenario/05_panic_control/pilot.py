@@ -56,7 +56,11 @@ def run_pilot():
     healthy_thrusters = set()
     phase = 0  # 0: Panic Prologue, 1: 3D Detumble, 2: 12-ch SysID, 3: 6-DoF Escape
     detumble_hold_start_us = None
+    detumble_glitch_strikes = 0
     last_logged_x = -1
+    escape_confirm = 0
+    fuel_confirm = 0
+    panic_confirm = 0
 
     try:
         hw.kick_watchdog()
@@ -90,21 +94,34 @@ def run_pilot():
 
             omega_mag = math.sqrt(omega_x**2 + omega_y**2 + omega_z**2)
 
-            if pos_x >= 35.0:
-                hw.wait_sim_us(30_000, kick_wdt=True)
-                print(f"\n[Pilot] Stage EX Escape Complete! Pos=({pos_x:.2f}, {pos_y:+.2f}, {pos_z:+.2f})m | Fuel={fuel:.1f}%")
-                break
+            if phase == 3 and pos_x >= 35.0:
+                escape_confirm += 1
+                if escape_confirm >= 3:
+                    hw.wait_sim_us(30_000, kick_wdt=True)
+                    print(f"\n[Pilot] Stage EX Escape Complete! Pos=({pos_x:.2f}, {pos_y:+.2f}, {pos_z:+.2f})m | Fuel={fuel:.1f}%")
+                    break
+            else:
+                escape_confirm = 0
 
             if fuel <= 0.0:
-                print("\n[EMERGENCY] Propellant depleted! Mission Failed.")
-                break
+                fuel_confirm += 1
+                if fuel_confirm >= 3:
+                    print("\n[EMERGENCY] Propellant depleted! Mission Failed.")
+                    break
+            else:
+                fuel_confirm = 0
 
             if phase == 0:
                 elapsed_panic = (nav.timestamp_us - start_ts_us) * 1e-6
                 hw.write_cmd(actuator_mode=0)
                 if elapsed_panic >= 1.5 and omega_mag > 1.0:
-                    print("\n\n[PHASE 1 ENGAGED] Autonomous 6-DoF Recovery: Engaging 3-Axis Reaction Wheels & RCS Damping!")
-                    phase = 1
+                    panic_confirm += 1
+                    if panic_confirm >= 2:
+                        panic_confirm = 0
+                        print("\n\n[PHASE 1 ENGAGED] Autonomous 6-DoF Recovery: Engaging 3-Axis Reaction Wheels & RCS Damping!")
+                        phase = 1
+                else:
+                    panic_confirm = 0
 
             elif phase == 1:
                 rw_torque_z = -rw_gain * math.copysign(1.0, omega_z) if abs(omega_z) > 0.02 else 0.0
@@ -124,6 +141,7 @@ def run_pilot():
                 )
 
                 if omega_mag < 0.05:
+                    detumble_glitch_strikes = 0
                     if detumble_hold_start_us is None:
                         detumble_hold_start_us = nav.timestamp_us
                     elif (nav.timestamp_us - detumble_hold_start_us) >= 550_000:
@@ -132,24 +150,31 @@ def run_pilot():
                         phase = 2
                         detumble_hold_start_us = None
                 else:
-                    detumble_hold_start_us = None
+                    detumble_glitch_strikes += 1
+                    if detumble_glitch_strikes >= 2:
+                        detumble_hold_start_us = None
 
             elif phase == 2:
                 hw.write_cmd(actuator_mode=2)
                 hw.wait_sim_us(30_000, kick_wdt=True)
 
                 for idx in range(12):
-                    hw.kick_watchdog()
-                    nav_b = hw.read_nav()
-                    wb_x, wb_y, wb_z = nav_b.omega_x, nav_b.omega_y, nav_b.omega_z
+                    wa_x = wa_y = wa_z = delta_w = 0.0
+                    for _attempt in range(2):
+                        hw.kick_watchdog()
+                        nav_b = hw.read_nav()
+                        wb_x, wb_y, wb_z = nav_b.omega_x, nav_b.omega_y, nav_b.omega_z
 
-                    hw.write_cmd(rcs_pulse_mask=(1 << idx), actuator_mode=2)
-                    nav_a = hw.wait_sim_us(30_000, kick_wdt=True)
-                    hw.write_cmd(rcs_pulse_mask=0, actuator_mode=2)
+                        hw.write_cmd(rcs_pulse_mask=(1 << idx), actuator_mode=2)
+                        nav_a = hw.wait_sim_us(30_000, kick_wdt=True)
+                        hw.write_cmd(rcs_pulse_mask=0, actuator_mode=2)
 
-                    wa_x, wa_y, wa_z = nav_a.omega_x, nav_a.omega_y, nav_a.omega_z
-                    delta_w = math.sqrt((wa_x - wb_x)**2 + (wa_y - wb_y)**2 + (wa_z - wb_z)**2)
-                    is_ok = delta_w > 0.010
+                        wa_x, wa_y, wa_z = nav_a.omega_x, nav_a.omega_y, nav_a.omega_z
+                        delta_w = math.sqrt((wa_x - wb_x)**2 + (wa_y - wb_y)**2 + (wa_z - wb_z)**2)
+                        if delta_w <= 0.80:
+                            break
+                        hw.wait_sim_us(20_000, kick_wdt=True)
+                    is_ok = 0.010 < delta_w <= 0.80
                     name = THRUSTER_PROPERTIES[idx]["name"]
                     if is_ok:
                         healthy_thrusters.add(idx)

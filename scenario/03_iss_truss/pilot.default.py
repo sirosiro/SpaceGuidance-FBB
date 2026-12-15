@@ -24,11 +24,12 @@ def scan_joint_for_defects(hw: SgAvionics, j_idx: int, j_pos: float):
         hw.set_inspection_scan(angle_deg=angle, beam_width_deg=coarse_beam, drive_thrust=0.0, actuator_mode=1)
         nav = hw.wait_sim_us(20_000, kick_wdt=True)
         snr = nav.sensor_raw
-        if snr > max_snr:
-            max_snr = snr
-            peak_angle = angle
-        if snr > 200:
-            found_anomaly = True
+        if snr <= 1023:
+            if snr > max_snr:
+                max_snr = snr
+                peak_angle = angle
+            if snr > 200:
+                found_anomaly = True
 
     if found_anomaly and max_snr > 200:
         print(f"  🔍 [ECHO DETECTED] Anomaly detected near {peak_angle}° (Coarse SNR: {max_snr}) -> Narrowing beam to {fine_beam}°...")
@@ -37,7 +38,7 @@ def scan_joint_for_defects(hw: SgAvionics, j_idx: int, j_pos: float):
             check_ang = (peak_angle + d_ang) % 360
             hw.set_inspection_scan(angle_deg=check_ang, beam_width_deg=fine_beam, drive_thrust=0.0, actuator_mode=1)
             nav = hw.wait_sim_us(20_000, kick_wdt=True)
-            if nav.sensor_raw >= 600:
+            if 600 <= nav.sensor_raw <= 1023:
                 best_lock_angle = check_ang
                 break
 
@@ -76,6 +77,11 @@ def run_pilot():
     inspection_joints = [15.0, 30.0, 45.0, 60.0]
     joint_scanned = [False] * len(inspection_joints)
     last_print_dist = 0.0
+    shear_confirm = 0
+    chatter_confirm = 0
+    overload_confirm = 0
+    clamp_confirm = 0
+    goal_confirm = 0
 
     try:
         hw.kick_watchdog()
@@ -97,14 +103,28 @@ def run_pilot():
             fuel = nav.fuel_pct
 
             if abs(rail_load) >= 999.0:
-                print("\n🚨 [FAILURE] Clamp Pin Sheared! Clamped at high speed (> 0.40m/s).")
-                break
+                shear_confirm += 1
+                if shear_confirm >= 3:
+                    print("\n🚨 [FAILURE] Clamp Pin Sheared! Clamped at high speed (> 0.40m/s).")
+                    break
+            else:
+                shear_confirm = 0
+
             if abs(rail_load) >= 888.0:
-                print("\n🚨 [FAILURE] Over-Speed Clamp Chatter Derailment (> 3.50m/s)!")
-                break
+                chatter_confirm += 1
+                if chatter_confirm >= 3:
+                    print("\n🚨 [FAILURE] Over-Speed Clamp Chatter Derailment (> 3.50m/s)!")
+                    break
+            else:
+                chatter_confirm = 0
+
             if abs(rail_load) > 300.0:
-                print(f"\n🚨 [DERAILMENT] Centrifugal load exceeded C-clamp retention limit (300N, got {abs(rail_load):.1f}N)!")
-                break
+                overload_confirm += 1
+                if overload_confirm >= 3:
+                    print(f"\n🚨 [DERAILMENT] Centrifugal load exceeded C-clamp retention limit (300N, got {abs(rail_load):.1f}N)!")
+                    break
+            else:
+                overload_confirm = 0
 
             next_j_idx = -1
             dist_to_next = 999.0
@@ -115,26 +135,35 @@ def run_pilot():
                     break
 
             if next_j_idx != -1 and abs(dist_to_next) <= 0.32 and abs(vel_x) <= 0.32:
-                j_pos = inspection_joints[next_j_idx]
-                print(f"\n[JOINT {next_j_idx+1:02d}] At {j_pos:.1f}m (dist={dist_to_next:+.2f}m, v={vel_x:.2f}m/s) -> Latching Gripper...")
-                hw.write_cmd(actuator_mode=1)
-                hw.wait_sim_us(40_000, kick_wdt=True)
+                clamp_confirm += 1
+                if clamp_confirm >= 2:
+                    clamp_confirm = 0
+                    j_pos = inspection_joints[next_j_idx]
+                    print(f"\n[JOINT {next_j_idx+1:02d}] At {j_pos:.1f}m (dist={dist_to_next:+.2f}m, v={vel_x:.2f}m/s) -> Latching Gripper...")
+                    hw.write_cmd(actuator_mode=1)
+                    hw.wait_sim_us(40_000, kick_wdt=True)
 
-                scan_joint_for_defects(hw, next_j_idx, j_pos)
+                    scan_joint_for_defects(hw, next_j_idx, j_pos)
 
-                print(f"[JOINT {next_j_idx+1:02d}] Inspection Complete! Gripper unlatched.\n")
-                joint_scanned[next_j_idx] = True
-                hw.write_cmd(actuator_mode=0)
-                hw.wait_sim_us(20_000, kick_wdt=True)
+                    print(f"[JOINT {next_j_idx+1:02d}] Inspection Complete! Gripper unlatched.\n")
+                    joint_scanned[next_j_idx] = True
+                    hw.write_cmd(actuator_mode=0)
+                    hw.wait_sim_us(20_000, kick_wdt=True)
 
-                if next_j_idx == len(inspection_joints) - 1:
-                    hw.wait_sim_us(50_000, kick_wdt=True)
-                    break
-                continue
+                    if next_j_idx == len(inspection_joints) - 1:
+                        hw.wait_sim_us(50_000, kick_wdt=True)
+                        break
+                    continue
+            else:
+                clamp_confirm = 0
 
             if pos_x >= 60.0:
-                hw.wait_sim_us(50_000, kick_wdt=True)
-                break
+                goal_confirm += 1
+                if goal_confirm >= 3:
+                    hw.wait_sim_us(50_000, kick_wdt=True)
+                    break
+            else:
+                goal_confirm = 0
 
             if pos_x - last_print_dist >= 5.0:
                 last_print_dist = pos_x

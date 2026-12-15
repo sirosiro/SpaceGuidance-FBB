@@ -63,6 +63,12 @@ pub fn q16_to_f64(raw: u32) -> f64 {
     (raw as i32 as f64) / 65536.0
 }
 
+/// Unsigned Q16.16 fixed-point decode (0.0 .. 65535.99998) for strictly non-negative channels (e.g., `TANK_FUEL_Q16`).
+#[inline]
+pub fn uq16_to_f64(raw: u32) -> f64 {
+    (raw as f64) / 65536.0
+}
+
 #[inline]
 pub fn f64_to_q16(val: f64) -> u32 {
     let scaled = (val * 65536.0).round();

@@ -33,6 +33,8 @@ def run_pilot():
     total_beacons = 9
     checked_beacons = [False] * total_beacons
     current_drive_cmd = 0.0
+    rupture_confirm = 0
+    dock_confirm = 0
 
     try:
         hw.kick_watchdog()
@@ -55,12 +57,20 @@ def run_pilot():
             fuel = nav.fuel_pct
 
             if tension > 15000.0:
-                print(f"\n🚨 [CABLE RUPTURE] Tension exceeded limit ({tension:.0f} N > 15000 N)! Mission Failed.")
-                break
+                rupture_confirm += 1
+                if rupture_confirm >= 3:
+                    print(f"\n🚨 [CABLE RUPTURE] Tension exceeded limit ({tension:.0f} N > 15000 N)! Mission Failed.")
+                    break
+            else:
+                rupture_confirm = 0
 
             if altitude >= 99.8:
-                print(f"\n[Pilot] Stage 2 GEO Dock Reached! Alt={altitude:.2f}m | Fuel: {fuel:.1f}% | t={nav.timestamp_us/1e6:.2f}s")
-                break
+                dock_confirm += 1
+                if dock_confirm >= 3:
+                    print(f"\n[Pilot] Stage 2 GEO Dock Reached! Alt={altitude:.2f}m | Fuel: {fuel:.1f}% | t={nav.timestamp_us/1e6:.2f}s")
+                    break
+            else:
+                dock_confirm = 0
 
             for b_idx in range(total_beacons):
                 target_alt = (b_idx + 1) * beacon_spacing

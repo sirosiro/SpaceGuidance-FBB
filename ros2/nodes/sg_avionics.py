@@ -109,7 +109,8 @@ class SgNavState(ctypes.Structure):
         ("wdg_timeout", ctypes.c_uint8),
         ("sensor_saturated", ctypes.c_uint8),
         ("stage_profile", ctypes.c_uint8),
-        ("_pad", ctypes.c_uint8 * 2),
+        ("nav_glitch_detected", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8),
     ]
 
 

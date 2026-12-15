@@ -38,6 +38,8 @@ def run_pilot():
     PHASE_AXIS_CENTERING = 3
     PHASE_FINAL_GLIDESLOPE = 4
     flight_phase = PHASE_HEADING_ALIGN
+    phase_confirm = 0
+    dock_confirm = 0
 
     print("[Phase 1/4: HEADING ALIGN] Canceling 360-degree initial attitude tilt...")
 
@@ -71,10 +73,14 @@ def run_pilot():
                     ang_err_deg = abs(rel_angle) * (180.0 / math.pi)
                     print(f"[NAV RANGE {c_d:4.1f}m] Align Err: {align_cm:4.1f}cm | Att Err: {ang_err_deg:3.1f}deg | Vel: {approach_vel:.3f}m/s")
 
-            if dist <= 0.05:
-                hw.wait_sim_us(30_000, kick_wdt=True)
-                print(f"\n[Pilot] Stage 4 Docking Contact Complete! Pos={nav.pos_x:.2f}m | Fuel={nav.fuel_pct:.1f}%")
-                break
+            if flight_phase == PHASE_FINAL_GLIDESLOPE and -0.5 <= dist <= 0.05:
+                dock_confirm += 1
+                if dock_confirm >= 3:
+                    hw.wait_sim_us(30_000, kick_wdt=True)
+                    print(f"\n[Pilot] Stage 4 Docking Contact Complete! Pos={nav.pos_x:.2f}m | Fuel={nav.fuel_pct:.1f}%")
+                    break
+            else:
+                dock_confirm = 0
 
             yaw_err = math.atan2(math.sin(yaw), math.cos(yaw))
             tau_yaw = max(-1.0, min(1.0, -(yaw_err * kp_att + omega_yaw * kd_att)))
@@ -84,17 +90,32 @@ def run_pilot():
 
             if flight_phase == PHASE_HEADING_ALIGN:
                 if abs(yaw_err) < 0.06 and abs(omega_yaw) < 0.04:
-                    flight_phase = PHASE_SPIN_SYNC
-                    est_target_omega = nav.omega_x - rel_omega
-                    print(f"[Phase 2/4: SPIN SYNC] Heading locked! Tracking station spin (Omega={est_target_omega:.3f} rad/s)...")
+                    phase_confirm += 1
+                    if phase_confirm >= 3:
+                        phase_confirm = 0
+                        flight_phase = PHASE_SPIN_SYNC
+                        est_target_omega = nav.omega_x - rel_omega
+                        print(f"[Phase 2/4: SPIN SYNC] Heading locked! Tracking station spin (Omega={est_target_omega:.3f} rad/s)...")
+                else:
+                    phase_confirm = 0
             elif flight_phase == PHASE_SPIN_SYNC:
                 if abs(roll_err) < 0.035 and abs(rel_omega) < 0.025 and abs(yaw_err) < 0.06:
-                    flight_phase = PHASE_AXIS_CENTERING
-                    print("[Phase 3/4: AXIS CENTERING] Spin synchronized! Aligning with ISS laser glideslope corridor (|Y| < 3cm)...")
+                    phase_confirm += 1
+                    if phase_confirm >= 3:
+                        phase_confirm = 0
+                        flight_phase = PHASE_AXIS_CENTERING
+                        print("[Phase 3/4: AXIS CENTERING] Spin synchronized! Aligning with ISS laser glideslope corridor (|Y| < 3cm)...")
+                else:
+                    phase_confirm = 0
             elif flight_phase == PHASE_AXIS_CENTERING:
                 if abs(qpd_err) < 0.030 and abs(vel_y) < 0.025 and abs(yaw_err) < 0.05 and abs(roll_err) < 0.035:
-                    flight_phase = PHASE_FINAL_GLIDESLOPE
-                    print("[Phase 4/4: FINAL GLIDESLOPE] Corridor locked! Initiating forward approach to ISS PMA-2...")
+                    phase_confirm += 1
+                    if phase_confirm >= 3:
+                        phase_confirm = 0
+                        flight_phase = PHASE_FINAL_GLIDESLOPE
+                        print("[Phase 4/4: FINAL GLIDESLOPE] Corridor locked! Initiating forward approach to ISS PMA-2...")
+                else:
+                    phase_confirm = 0
 
             fy_world = -(qpd_err * kp_los + vel_y * kd_los)
 

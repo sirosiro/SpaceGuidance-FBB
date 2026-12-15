@@ -161,3 +161,13 @@ flowchart LR
     3. 既存の `pilot.py` / `pilot.default.py` ユーザーコードは一切変更せず（Zero-Touch）、実機 Zynq ハードウェア上でも未使用 WO オフセットへの書込みは無害な no-op（および将来のアトミック反映ストローブ）として 100% 実機透過性を維持する。
   - **Rationale**:
     - 学習者の `pilot.py` を無修正のまま、ダッシュボード（1 倍速）およびヘッドレス CI（`FBB_PLANT_REALTIME=0`）の双方で同一シードによる 100% ビット一致の再現検証を実現するため。
+
+- **2026-12-15: ADR #006 PS 航法層イノベーションゲーティングおよび全 5 ステージ FDIR 二重防護**
+  - **Context**:
+    F-BB の `plant_bitflip` カオス障害注入下において、`RANGE_X` 上位ビット反転（例：`+1024 m` 瞬間ワープ）、`TANK_FUEL_Q16` 符号ビット誤解釈（負数化）、`HW_TIMESTAMP` 未来跳躍、あるいは `LOAD_CELL` 単発スパイクにより、宇宙機がまだ初期位置付近にあっても「目標到達」や「破断・燃料枯渇」と誤判定して即停止する課題、および位置スパイクが `Navigator` の有限差分速度 `vel_est` を汚染する課題が確認された。
+  - **Decision**:
+    1. F-BB コア（`FbbPlantBridge`）および RTL（`space_guidance_top.v`）には一切手を加えず、実機 Zynq 移行時もそのまま機能する **PS 側二層防護（Defense-in-Depth）** を採用する。
+    2. **Layer 1 (`avionics_rs` `Navigator` / `regs.rs`)**: 生レジスタ直読 API（`sg_read_raw`）は無加工で維持しつつ、`Navigator::update()` にて ①`stage_profile` 初回ラッチ、②`HW_TIMESTAMP` 単調性保護＋Lockstep 対応仮前進、③`TANK_FUEL_Q16` の符号なし `uq16_to_f64` デコードと範囲ゲート、④`RANGE_X/Y/Z` の物理範囲＋イノベーションゲート（単発スパイク時は外挿保持し `vel_est` 有限差分を汚染しない／2-step persistence 追従）、⑤姿勢（$\pm\pi$ ラップ考慮）・角速度・加速度・RW・ロードセルの物理包絡線＆2 サイクル持続判定を行う。また `SgNavState` の既存末尾パディング（`_pad`）のうち 1 バイトを `nav_glitch_detected` として公開し、ABI サイズ・既存オフセットを維持したまま棄却発生を可観測化する。
+    3. **Layer 2 (Stage 1〜5 `pilot.default.py` / `pilot.py`)**: 到達判定・異常停止判定・フェーズ遷移の連続確認デバウンス（2〜3 サイクル）、Stage 1 の `hw.wait_sim_us()` 統一（ADR #005 準拠）、Stage 3 のスキャナ SNR 上限チェック、および Stage 5 の 12ch Online SysID 過大応答再計測を組み合わせる。
+  - **Rationale**:
+    - 物理包絡線内のセンサ外乱は制御ループへの負荷として残しつつ、非物理的な単発ビット反転スパイクによる偽完了・即死だけを除去し、実機透過な宇宙機 FDIR（Fault Detection, Isolation, and Recovery）の設計水準を満たすため。
