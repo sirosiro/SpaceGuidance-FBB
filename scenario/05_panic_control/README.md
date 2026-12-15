@@ -54,7 +54,7 @@ graph TD
 * **3軸リアクションホイール・クラスタ**:
   * 各軸慣性モーメント ($I_w$): $0.05\text{ kg}\cdot\text{m}^2$
   * 許容限界回転数: $\pm 6,000\text{ RPM}$ (電気駆動・推進剤消費ゼロ)
-* **推進剤自然リーク率**: $-0.15\text{ \%/s}$（放置すると約50秒で燃料枯渇失格）
+* **推進剤自然リーク率**: $-0.15\text{ \%/s}$（放置すると約 $666.7$ 秒［約 $11.1$ 分］で燃料枯渇失格）
 * **安全脱出境界**: $X \ge 35.0\text{ m}$
   * **グリーン安全ゲート判定**: $|Y| \le 6.0\text{ m}$ かつ $|Z| \le 6.0\text{ m}$ の範囲内で脱出ラインを通過すると高額ボーナス獲得。
 
@@ -91,9 +91,9 @@ graph TD
 
 ## 4. ハードウェア・レジスタマップ & 制御インターフェース
 
-F-BB C-Shim 経由の仮想 UIO デバイス **`/dev/uio0`**（実機 AMD Xilinx Zynq PL でも同一の `/dev/uio0` 40 レジスタ AXI4-Lite MMIO）を介して Verilator RTL（`space_guidance_top.v`）と通信します。
+F-BB C-Shim 経由の仮想 UIO デバイス **`/dev/uio0`**（RTL コア実装 40 レジスタ `0x00`〜`0x9C` ＋ シミュレーション・ロックステップ同期用 `STEP_COMMIT @ 0xA0`）を介して Verilator RTL（`space_guidance_top.v`）と通信します。
 
-### (1) 主要コマンド & センサレジスタマップ (`0x00` 〜 `0x9C`)
+### (1) 主要コマンド & センサレジスタマップ (`0x00` 〜 `0xA0`)
 
 | オフセット | レジスタ名 | 属性 | 型 / 単位 | 説明 |
 | :---: | :--- | :---: | :---: | :--- |
@@ -111,6 +111,7 @@ F-BB C-Shim 経由の仮想 UIO デバイス **`/dev/uio0`**（実機 AMD Xilinx
 | `0x44` | `ACTUATOR_MODE` | R/W | `uint32` | FDIR / アクチュエータ動作モード（UI 表示同期用） |
 | `0x48`〜`0x4C` | `HW_TIMESTAMP_LO/HI` | R | `uint64` (`us`) | ハードウェア単調時刻カウンタ（SysID 同期・航法積分用） |
 | `0x50`〜`0x58` | `IMU_GYRO_X/Y/Z` | R | Q16.16 [rad/s] | 3軸ジャイロ角速度生データ（SysID $\Delta\omega$ 観測用） |
+| `0xA0` | `STEP_COMMIT` | WO | `uint32` | ロックステップ同期ストローブ（`--plant-sync commit` 時） |
 
 *(※ `OfficialReferee` のスコアや破損ノズル正解値 `thruster_health` は `/dev/uio0` 空間から完全に除外されており、PS 側からは参照できません)*
 
@@ -137,7 +138,7 @@ hw.write_cmd(wheel_torque_x=wx_cmd, wheel_torque_y=wy_cmd, wheel_torque_z=wz_cmd
 
 # 3. ノズル単発パルス噴射 + HW_TIMESTAMP同期待機 (Phase 2 SysID)
 hw.write_cmd(rcs_pulse_mask=(1 << nozzle_id), actuator_mode=2)
-nav = hw.wait_sim_us(40_000, kick_wdt=True)
+nav = hw.wait_sim_us(30_000, kick_wdt=True)
 
 # 4. 複合制御コマンド書き込み (生存ノズルマスク + RW制動)
 hw.write_cmd(
@@ -203,7 +204,7 @@ $$\text{Final Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
 | **推進剤残量ボーナス** | 残燃料 $(\%) \times 25.0$ | **最大 $+2,500\text{ pts}$** | RW 併用・無駄なキャンセル噴射削減で高得点 |
 | **デブリ回避ボーナス** | 浮遊デブリへの再接触回数 | **最大 $+1,500\text{ pts}$** | 0回: +1500点, 1〜2回: +500点, 3回以上: 0点 |
 
-> **理論最大得点: $11,000\text{ pts}$**
+> **理論最大得点: $11,500\text{ pts}$** *(チェックポイント最大 4,000 pts + ボーナス最大 7,500 pts)*
 
 ### (3) フライトランク認定基準
 
@@ -221,7 +222,7 @@ $$\text{Final Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
 
 ### (1) チューニングの基本ループ (Rapid Tune Loop)
 1. Web ダッシュボード（`http://localhost:8080`）を開きます。
-2. **SG Pilot Code Editor** ペインの `[🎯 Jump to Zone...]` ドロップダウンから調整したいゾーンを選択します。
+2. **SG Pilot Code Editor** ペイン上部の **`[🎯 Jump / Line]`** プルダウンから調整したいゾーンを選択します。
 3. パラメータの数値を書き換えて **`[💾 Save]`（または `Ctrl + S`）** を押します（`Saved ✓` が点灯）。
 4. ダッシュボード上部の **`[Restart Scenario]`** ボタンをクリックして、新しい制御則で再発進させます。
 5. パラメータ変更で挙動が破綻した場合は、いつでも **`[↩ Revert Original]`** ボタンを押せば、公式ベースライン設定へ即座に完全復元できます。
@@ -230,7 +231,7 @@ $$\text{Final Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
 
 ### (2) TUNE ZONE 1: デタンブル制動ゲイン (高速タンブリング制振フェーズ)
 
-被弾直後の高速3軸タンブリング（毎秒140度超のスピン）を静止させるための制御パラメータです（`pilot.py` 40〜43行目）：
+被弾直後の高速3軸タンブリング（毎秒140度超のスピン）を静止させるための制御パラメータです（`pilot.default.py` 34〜36行目）：
 
 ```python
 # === TUNE ZONE 1: デタンブル制動ゲイン ===
@@ -251,17 +252,17 @@ rw_gain = 1.0            # リアクションホイール最大トルク比率
 
 ### (3) TUNE ZONE 2: 脱出巡航パラメータ (安全ゲート突破フェーズ)
 
-健全スラスタ群を使った脱出バーンの目標前進巡航速度です（`pilot.py` 44〜46行目）：
+健全スラスタ群を使った脱出バーンの目標前進巡航速度です（`pilot.default.py` 38〜39行目）：
 
 ```python
 # === TUNE ZONE 2: 脱出巡航パラメータ ===
-escape_speed_target = 1.8 # 目標脱出速度 (m/s)
+escape_speed_target = 1.50 # 目標脱出速度 (m/s)
 ```
 
 | 設定値 | 機体の物理的反応 | メリット | デメリット・リスク |
 | :--- | :--- | :--- | :--- |
-| **高速化**<br>($1.8 \to 3.0 \sim 4.5\text{ m/s}$) | 生存スラスタがロングバーンを継続し、高速ロケットのようにデブリ帯を突き抜ける。 | **最速脱出によるタイムボーナス大**。<br>配管からの燃料リークによる損失時間を最小化。 | スピード過多で横方向（Y/Z軸）の微調整が効かず、出口ゲート枠に激突して **`CLIP [PENALTY] (-300 pts)`** を食らうリスク急増。 |
-| **低速化**<br>($1.8 \to 0.8 \sim 1.2\text{ m/s}$) | ゆったりと慎重に巡航。 | 視線誘導（Line-of-Sight）が完璧に機能し、ゲート中心 $r \le 1.0\text{m}$ の **`BULLSEYE (+2,500 pts)`** を確実に射抜ける。 | 脱出までに時間がかかるため、時間経過に伴う燃料自然流出（$-0.15\%/\text{s}$）で残燃料ボーナスが目減りする。 |
+| **高速化**<br>($1.50 \to 3.0 \sim 4.5\text{ m/s}$) | 生存スラスタがロングバーンを継続し、高速ロケットのようにデブリ帯を突き抜ける。 | **最速脱出によるタイムボーナス大**。<br>配管からの燃料リークによる損失時間を最小化。 | スピード過多で横方向（Y/Z軸）の微調整が効かず、出口ゲート枠に激突して **`CLIP [PENALTY] (-300 pts)`** を食らうリスク急増。 |
+| **低速化**<br>($1.50 \to 0.8 \sim 1.2\text{ m/s}$) | ゆったりと慎重に巡航。 | 視線誘導（Line-of-Sight）が完璧に機能し、ゲート中心 $r \le 1.0\text{m}$ の **`BULLSEYE (+2,500 pts)`** を確実に射抜ける。 | 脱出までに時間がかかるため、時間経過に伴う燃料自然流出（$-0.15\%/\text{s}$）で残燃料ボーナスが目減りする。 |
 
 > 💡 **攻略のスイートスポット**:  
 > `escape_speed_target = 2.0 〜 2.4 m/s` 付近が、「ゲート中央通過の精密性」と「燃料リーク損失の抑制」のバランスが最も優れた高得点ゾーンです。
@@ -270,19 +271,19 @@ escape_speed_target = 1.8 # 目標脱出速度 (m/s)
 
 ### (4) 上級者向け隠しチューニングパラメータ (Advanced Flight Mechanics)
 
-コード（245〜268 行目付近）を直接書き換えることで、さらに高度なフライトチューニングが可能です：
+コード（`pilot.default.py` 207〜226 行目付近）を直接書き換えることで、さらに高度なフライトチューニングが可能です：
 
 ```python
-# 1. コリドー中心 (Y=0, Z=0) への視線誘導引き戻しゲイン (245行目)
-los_bias = 0.50 * vy_err - 0.25 * pos_y
+# 1. コリドー中心 (Y=0, Z=0) への視線誘導引き戻しゲイン (207行目)
+los_bias = 0.70 * vy_err - 0.25 * pos_y
 
-# 2. リアクションホイールによる 3軸姿勢水平ロック PD ゲイン (252, 256, 257行目)
-tau_rw_z = 1.5 * att_err - 0.8 * omega_z
+# 2. リアクションホイールによる 3軸姿勢水平ロック PD ゲイン (216, 217, 218行目)
+wheel_cmd_z = max(-0.8, min(0.8, 1.8 * att_err - 0.9 * omega_z))
 wheel_cmd_x = max(-0.8, min(0.8, -1.5 * roll - 0.8 * omega_x))
 wheel_cmd_y = max(-0.8, min(0.8, -1.5 * pitch - 0.8 * omega_y))
 
-# 3. メイン推進の噴射許可「機首正対判定しきい値」 (266行目)
-is_aligned = abs(att_err) < 0.16  # (約 9.1度)
+# 3. メイン推進の噴射許可「機首正対判定しきい値」 (226行目)
+is_aligned = abs(att_err) < 0.14  # (約 8.0度)
 ```
 
 * **`is_aligned` のしきい値変更**:
@@ -314,7 +315,9 @@ is_aligned = abs(att_err) < 0.16  # (約 9.1度)
 ### (1) Web 3D 統合ラボ (F-BB 統合環境)
 
 ```bash
-# F-BB 統合ラボを起動 (ブラウザで http://localhost:8080 を開く)
+# F-BB ルートディレクトリ (/workspaces/FPGA-BoardlessBench) から統合ラボを起動 (ブラウザで http://localhost:8080 を開く)
+fbb lab ./plugins/SpaceGuidance-FBB/scenario/05_panic_control
+# または
 ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/05_panic_control
 ```
 
@@ -349,7 +352,7 @@ bash scenario/05_panic_control/run.sh --seed 0xCAFE
 
 ### (1) なぜ本体無変更で他言語対応できるのか？（統一 `/dev/uio0` MMIO ＋ `avionics_rs` 基盤）
 
-SG-FBB の制御インターフェースは、仮想環境（F-BB C-Shim）と実機 Zynq Linux 共通の **`/dev/uio0` 40 レジスタ AXI4-Lite MMIO（`0x00`〜`0x9C`）** に統一されています。さらに依存パッケージゼロの Rust クレート **`avionics_rs`**（`rlib` / `cdylib`）を同梱しているため、Rust からは `rlib` を直接リンクでき、C++ からは `/dev/uio0` の `mmap` または `libsg_avionics.so` の C ABI を利用できます。
+SG-FBB の制御インターフェースは、仮想環境（F-BB C-Shim）と実機 Zynq Linux 共通の **`/dev/uio0` 40 レジスタ AXI4-Lite MMIO（`0x00`〜`0x9C`、シミュレーション同期用 `STEP_COMMIT @ 0xA0` 含む）** に統一されています。さらに依存パッケージゼロの Rust クレート **`avionics_rs`**（`rlib` / `cdylib`）を同梱しているため、Rust からは `rlib` を直接リンクでき、C++ からは `/dev/uio0` の `mmap` または `libsg_avionics.so` の C ABI を利用できます。
 
 ```mermaid
 flowchart LR
@@ -360,7 +363,7 @@ flowchart LR
         RTL <--> PLANT --> DASHBOARD
     end
 
-    UIO[("/dev/uio0<br/>AXI4-Lite 40レジスタ MMIO (0x00〜0x9C)")]
+    UIO[("/dev/uio0<br/>AXI4-Lite 40+1レジスタ MMIO (0x00〜0xA0)")]
 
     UIO <-->|F-BB C-Shim 透過同期| RTL
 

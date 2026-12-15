@@ -21,17 +21,16 @@
 * **アプローチ回廊長**: $50.0\text{ m}$
 * **接近チェックポイント**: 全7箇所（残り距離 $40\text{m}, 30\text{m}, 20\text{m}, 10\text{m}, 5\text{m}, 2\text{m}, 1\text{m}$）
 * **初期姿勢不一致（カオス不確実性）**: 360度全方位ランダム方位角 $\psi_0 \in [-\pi, +\pi]$（基準シード 0x1337 では $+135.0^\circ$、後方左向きから開始）
-* **ステーション自転角速度**: $\Omega_{\text{station}} \approx 0.065 \sim 0.085\text{ rad/s}$ ($3.7^\circ \sim 4.9^\circ/\text{s}$、遠心力人工重力発生のためステーション全体が回転)
+* **ステーション自転角速度**: $\Omega_{\text{station}} \approx 0.050 \sim 0.085\text{ rad/s}$ ($2.9^\circ \sim 4.9^\circ/\text{s}$、基準シード `0x1337` では $0.065\text{ rad/s}$、遠心力人工重力発生のためステーション全体が回転)
 * **VBN (Vision Based Navigation) 光学センサフィードバック**:
   - `yaw`: 自機の水平方位角 (rad、0.0でポート回廊+X軸に正対)
   - `omega_z`: 自機の水平旋回角速度 (rad/s)
   - `roll`: 自機のロール自転角 (rad)
   - `omega_x`: 自機のロール自転角速度 (rad/s)
-  - `target_angle`: ステーション全体のリアルタイム自転角 (rad)
-  - `target_omega`: ステーション自転角速度 (rad/s)
-  - `rel_angle`: 自機とステーションの相対ロール位相偏差 $\Delta\theta = \text{roll} - \text{target\_angle}$ (rad)
-  - `rel_omega`: 自機とステーションの相対自転角速度偏差 $\Delta\omega = \omega_x - \text{target\_omega}$ (rad/s)
+  - `rel_angle` (`nav.aux_0`): 自機とステーションの相対ロール位相偏差 $\Delta\theta = \text{roll} - \text{target\_angle}$ (rad)
+  - `rel_omega` (`nav.aux_1`): 自機とステーションの相対自転角速度偏差 $\Delta\omega = \omega_x - \text{target\_omega}$ (rad/s)
   - `cross_track_err`: QPD十字レーザー光軸偏差 $\Delta y$ (m)
+  *(※参考: ステーション絶対値 `target_angle` / `target_omega` はテレメトリおよび物理プラント内部で保持され、`SgNavState` では相対誤差 `aux_0` / `aux_1` のみを公開するため、`pilot.py` では `omega_x - rel_omega` 等から推定可能)*
 * **ソフトドッキング接触許容速度**: $0.005\text{ m/s} \le v_{\text{contact}} \le 0.035\text{ m/s}$
 * **光軸整定許容偏差**: $|\Delta y| \le 0.02\text{ m}$ ($2.0\text{cm}$ 以内)
 * **姿勢角・自転角速度許容偏差**: $|\Delta\theta| \le 0.03\text{ rad}$ ($1.7^\circ$ 以内), $|\Delta\omega| \le 0.02\text{ rad/s}$
@@ -43,8 +42,8 @@
 
 ### (1) 編集対象ファイル
 ```text
-~/.fbb/plugins/SpaceGuidance-FBB/scenario/04_laser_docking/pilot.py
-（※ローカル開発環境の場合は /workspaces/SpaceGuidance-FBB/scenario/04_laser_docking/pilot.py）
+~/.fbb/plugins/fbb-plugin-space-guidance/scenario/04_laser_docking/pilot.py
+（※ローカル開発環境または fbb plugin link 経由の場合は /workspaces/SpaceGuidance-FBB/scenario/04_laser_docking/pilot.py）
 ```
 
 ### (2) 攻略用 TUNE ZONE
@@ -113,11 +112,10 @@ $$\text{Final Score} = \text{Approach Score} + \text{Soft Contact Bonus} + \text
 ## 6. クイックスタート
 
 ```bash
-# Web 3D 観戦モード (F-BB 統合ラボ)
-# F-BB 統合 CLI による起動
-fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/04_laser_docking
+# Web 3D 観戦モード (F-BB 統合ラボ — F-BB ルートディレクトリから実行)
+fbb lab ./plugins/SpaceGuidance-FBB/scenario/04_laser_docking
 
-# （ローカル開発環境の場合）
+# （start_lab.sh を直接呼ぶ場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/04_laser_docking
 
 # CLI 自動テスト実行 (RTL Plant-in-the-Loop)

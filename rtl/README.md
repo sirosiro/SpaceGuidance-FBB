@@ -50,7 +50,7 @@ graph TD
 
 | モジュール名 | ファイル名 | 規模 | 主な機能と責務 |
 | :--- | :--- | :---: | :--- |
-| **Top-Level IP Core** | [`space_guidance_top.v`](./space_guidance_top.v) | ~406行 | 8-bit AXI4-Lite スレーブバスIF (40レジスタ `0x00`〜`0x9C`)、外部センサ入力多重化、組み合わせ参照ポート (`reg_peek_addr_i`/`reg_peek_data_o`)、IRQ生成 |
+| **Top-Level IP Core** | [`space_guidance_top.v`](./space_guidance_top.v) | ~434行 | 8-bit AXI4-Lite スレーブバスIF (40レジスタ `0x00`〜`0x9C`)、外部センサ入力多重化、組み合わせ参照ポート (`reg_peek_addr_i`/`reg_peek_data_o`)、IRQ生成 |
 | **Sensor DSP Filter** | [`line_sensor_filter.v`](./line_sensor_filter.v) | ~56行 | 8ch ADC 信号処理、太陽光グレア飽和検知、Q16.16 センサ重心リアルタイム計算 |
 | **Safety Interlock** | [`safety_interlock.v`](./safety_interlock.v) | ~149行 | ウォッチドッグタイマ、10-bit 独立 SEU パリティ監視、9軸安全クランプ + 12ch パルス遮断、`fault_clear_i` 復帰 |
 | **Thruster PWM Mixer** | [`rcs_thruster_pwm.v`](./rcs_thruster_pwm.v) | ~90行 | 符号付き Q16.16 から 8-bit PWM への変換、デューティ比 100% 連続出力、32ch 推進・直接パルス出力 (`thruster_pwm_o[31:0]`) |
@@ -59,11 +59,11 @@ graph TD
 
 ## 3. レジスタマップ (Unified AXI4-Lite MMIO: `0x00` 〜 `0x9C` / 40レジスタ)
 
-AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 ステージ共通レジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠）。
+AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 ステージ共通レジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠。※シミュレーションの Strict Lockstep 同期時は、`scenario/*/config.gtr` および `vfpga_top.v` ラッパー側に仮想ストローブ `STEP_COMMIT @ 0xA0 : WO` が追加されます）。
 
 | オフセット | レジスタ名 | アクセス | 型 / 形式 | 説明 |
 | :---: | :--- | :---: | :---: | :--- |
-| `0x00` | **`CR_CTRL`** | R/W | `uint32` | 制御レジスタ<br>・Bit 0: `SYSTEM_ENABLE` (1 で回路動作有効化)<br>・Bit 1: `MANUAL_ESTOP` (1 で手動緊急停止)<br>・Bit 2: `FAULT_CLEAR` (1書込みで E-STOP/SEU ラッチクリア・自己クリア)<br>・Bit 3: `ENGAGE_MISSION` (ミッション開始フラグ) |
+| `0x00` | **`CR_CTRL`** | R/W | `uint32` | 制御レジスタ<br>・Bit 0: `SYSTEM_ENABLE` (1 で回路動作有効化)<br>・Bit 1: `MANUAL_ESTOP` (1 で手動緊急停止)<br>・Bit 2: `FAULT_CLEAR` (1書込みで E-STOP/SEU ラッチクリア・自己クリア)<br>・Bit 3: `MISSION_ENGAGE` (`CR_MISSION_ENGAGE`: ミッション開始フラグ) |
 | `0x04` | **`SR_STATUS`** | R | `uint32` | ステータスレジスタ<br>・Bit 0: `SYSTEM_ENABLE_STATUS`<br>・Bit 1: `ESTOP_TRIPPED` (非常停止発動中)<br>・Bit 2: `SEU_ALERT` (宇宙線ビット反転検知)<br>・Bit 3: `WDG_TIMEOUT` (ウォッチドッグ満了)<br>・Bit 4: `SENSOR_SATURATED` (太陽光等センサ飽和検知) |
 | `0x08` | **`SENSOR_RAW`** | R | `uint32` | 8ch 光学ラインセンサ ADC 生値（各 4-bit $\times$ 8チャンネル） |
 | `0x0C` | **`SENSOR_EDGE`** | R | `int32` (Q16.16) | センサ重心位置（内部 DSP 出力または外部高精度 QPD/エッジ入力を切替） |
@@ -120,7 +120,7 @@ AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 �
 一般的な 8-bit カウンタ比較型 PWM（`duty > counter`）では、最大値 `255 (0xFF)` を設定してもカウンタが `255` に達した瞬間に 1 サイクルだけ `0` に落ちる「ドロップアウト（$255/256 \approx 99.6\%$）」が発生します。
 本回路では飽和判定回路を組み込み、最大指令時の**ドロップアウトなしの 100% 連続出力**を保証しています：
 ```verilog
-wire is_active_x = (duty_x == 8'hFF) ? 1'b1 : (duty_x > pwm_counter);
+wire act_tx = (duty_tx == 8'hFF) ? 1'b1 : (duty_tx > pwm_counter);
 ```
 
 ### ④ 固定小数点 Q16.16 センサ重心 DSP

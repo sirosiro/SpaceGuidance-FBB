@@ -51,7 +51,7 @@ $$\text{Gain} = \frac{15^\circ}{\Delta\theta}$$
 ### (2) 制御API
 ```python
 # スキャナ角度・ビーム幅制御
-hw.set_inspection_scan(angle_deg=theta, beam_width_deg=beam_w, drive_thrust=0.0, fdir_mode=1)
+hw.set_inspection_scan(angle_deg=theta, beam_width_deg=beam_w, drive_thrust=0.0, actuator_mode=1)
 ```
 
 ---
@@ -60,8 +60,8 @@ hw.set_inspection_scan(angle_deg=theta, beam_width_deg=beam_w, drive_thrust=0.0,
 
 ### (1) 編集対象ファイル
 ```text
-~/.fbb/plugins/SpaceGuidance-FBB/scenario/03_iss_truss/pilot.py
-（※ローカル開発環境の場合は /workspaces/SpaceGuidance-FBB/scenario/03_iss_truss/pilot.py）
+~/.fbb/plugins/fbb-plugin-space-guidance/scenario/03_iss_truss/pilot.py
+（※ローカル開発環境または fbb plugin link 経由の場合は /workspaces/SpaceGuidance-FBB/scenario/03_iss_truss/pilot.py）
 ```
 （原本への初期化・リセットは `scenario/03_iss_truss/pilot.default.py` からコピー、または Editor の `[↩ Revert Original]` で復元可能）
 
@@ -115,11 +115,10 @@ $$\text{Final Score} = \text{Joints Score} + \text{Defects Score} + \text{Time B
 ## 7. クイックスタート
 
 ```bash
-# Web 3D 観戦モード (F-BB 統合ラボ)
-# F-BB 統合 CLI による起動
-fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/03_iss_truss
+# Web 3D 観戦モード (F-BB 統合ラボ — F-BB ルートディレクトリから実行)
+fbb lab ./plugins/SpaceGuidance-FBB/scenario/03_iss_truss
 
-# （ローカル開発環境の場合）
+# （start_lab.sh を直接呼ぶ場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/03_iss_truss
 
 # CLI 自動テスト実行 (RTL Plant-in-the-Loop)

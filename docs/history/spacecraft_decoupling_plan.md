@@ -1,3 +1,8 @@
+> [!NOTE]
+> **【歴史的構想アーカイブ】**
+> 本ドキュメントは ADR #004（Verilator RTL + `FbbPlantBridge` + 12ch `RCS_PULSE_MASK @ 0x40`）統合以前の設計検討プランであり、`space_guidance_daemon`・496バイト SHM 直接共有・`spacecraft.json`・`THRUST_CMD_Z` 16-bit マスク等は現行実装では採用されていません。重複を避けるためアーカイブ整理しています。
+> 現行アーキテクチャは [ARCHITECTURE_MANIFEST.md](../../ARCHITECTURE_MANIFEST.md) を参照してください。
+
 # Spacecraft Configuration Decoupling Implementation Plan (v2.0)
 ## (全リポジトリ静的解析に基づく 機体モデル疎結合化 確定実装プラン)
 

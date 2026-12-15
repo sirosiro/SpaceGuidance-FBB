@@ -137,7 +137,7 @@ $$\frac{d(\text{Fuel})}{dt} = - \left( |F_x| + |F_y| + |\tau_{\text{rcs}}| + |\t
 | **`pilot.default.py`** | **初期テンプレート** | － (復元用) | チューニング前の初期コードです。Editor ペインの `[↩ Revert Original]` や `cp` でいつでも復元できます。 |
 | **`vfpga_top.v` / `rtl.f`** | **RTL トップ & ファイルリスト** | △ (上級者) | `../../rtl/space_guidance_top.v` と F-BB `FbbPlantBridge` 広幅ポートを接続する薄いアダプタです。 |
 | **`main.c`** | **組み込み C 言語ファームウェア** | ○ (任意) | UIO デバイス（`/dev/uio0`）経由で FPGA レジスタ空間（`0x43C00000`）へアクセスする C 言語プログラムです。 |
-| **`config.gtr`** | **GTR定義 (General Tree Registers)** | △ (上級者) | 統一 40 レジスタ仕様（`0x00`〜`0x9C`）を定義します。`/include/ "config.dts"` で Linux 標準デバイスツリーを取り込みます。 |
+| **`config.gtr`** | **GTR定義 (General Tree Registers)** | △ (上級者) | 統一 40 RTL レジスタ（`0x00`〜`0x9C`）＋ロックステップ用 `STEP_COMMIT`（`0xA0`）の計 41 レジスタ契約を定義します。`/include/ "config.dts"` で Linux 標準デバイスツリーを取り込みます。 |
 | **`config.dts`** | **デバイスツリー定義 (Device Tree Source)** | △ (上級者) | Linux標準のベースハードウェア仕様書（UIOベースアドレス `0x43C00000`、シリアル通信 `/dev/ttyPS1` 等）です。 |
 | **`fbb_layout.json`** | **ダッシュボード画面配置設定** | ○ (UI調整) | Web ダッシュボードのペイン配置および 3D Viewer カメラ/ズーム設定を保存します。 |
 | **`run.sh`** | **F-BB 標準ランナースクリプト** | － (実行用) | `scripts/run_stage.sh` を呼び出し、`space_physics_plant` と `pilot.py` の起動・終了を管理します。直接 `bash scenario/01_asteroid_pipeline/run.sh` としても実行できます。 |
@@ -193,7 +193,7 @@ flowchart TD
     subgraph SENSE["1. 航法推定 & 安全監視 (/dev/uio0 経由のみ)"]
         LOOP_START --> READ["nav = hw.read_nav()<br/>位置(x,y,z), 速度(vx,vy,vz), ヨー角, ロール角, 角速度, ホイールRPM, 燃料"]:::io
         READ --> WDT["hw.kick_watchdog()<br/>ハードウェア非常停止(E-STOP)の防止"]:::io
-        WDT --> EDGE["光学センサ偏差 & 微分計算<br/>重心偏差: e = nav.sensor_edge<br/>微分値: de = (e - prev_e) / dt"]:::compute
+        WDT --> EDGE["光学センサ偏差取得<br/>重心偏差: error = nav.sensor_edge_q16<br/>(飽和時はデッドレコニング幾何偏差へ切替)"]:::compute
     end
 
     %% 2. ゴール・終了判定
@@ -205,14 +205,14 @@ flowchart TD
 
     %% 3. 3D起伏先読み & ロールバンク制御
     subgraph BANK_GUIDE["3. 3D起伏先読み & ロールバンク誘導 (Bank-to-Translate)"]
-        GOAL -- NO --> LOOKAHEAD["3D起伏先読み (Lookahead 2.5m)<br/>・第1立体カーブ: 目標バンク φ = +31.0°<br/>・第2立体カーブ: 目標バンク φ = -31.0°"]:::compute
+        GOAL -- NO --> LOOKAHEAD["3D起伏先読み (lookahead_x = pos_x + max(0.4, vel_x * 0.6))<br/>・第1立体カーブ: 目標バンク φ = +31.0°<br/>・第2立体カーブ: 目標バンク φ = -31.0°"]:::compute
         LOOKAHEAD --> ROLL_PD["【TUNE ZONE 1】 ロールリアクションホイール PD制御<br/>wheel_torque_x = -(kp_roll * (φ_target - φ) - kd_roll * ωx)"]:::rw
     end
 
     %% 4. 運動学変換 & Yaw PD
     subgraph GUIDANCE["4. 座標変換 & Yaw PD誘導 (Guidance & Yaw Control)"]
         ROLL_PD --> BODY_TRANS["機体座標系 (Body Frame) 速度計算<br/>v_fwd = vx*cosθ + vy*sinθ (進行方向速度)<br/>v_lat = -vx*sinθ + vy*cosθ (横滑り速度)"]:::compute
-        BODY_TRANS --> PD_TORQUE["【TUNE ZONE 1】 目標Yaw姿勢トルク計算 (PD Control)<br/>target_torque = (kp*e + kd*de) - kw*ω"]:::compute
+        BODY_TRANS --> PD_TORQUE["【TUNE ZONE 1】 目標Yaw姿勢トルク計算 (PD Control)<br/>target_torque = -(kp*angle + kd*omega)"]:::compute
     end
 
     %% 5. ハイブリッド姿勢制御 (RW vs RCS)
@@ -229,9 +229,9 @@ flowchart TD
         RW_MODE --> TRANS_CMD
         RCS_MODE --> TRANS_CMD
         
-        TRANS_CMD["並進スラスタ指令計算<br/>・【TUNE ZONE 1】 横移動 RCS: lat_cmd = klat*e - kvlat*v_lat (不感帯2cm)<br/>　※バンク角φにより Fy*cosφ (水平) と Fy*sinφ (垂直) に自動合成！<br/>・【TUNE ZONE 2】 前進メイン: thrust_x = 0.25 * (target_vx - v_fwd)"]:::compute
+        TRANS_CMD["並進スラスタ指令計算 (フィードフォワード＋PD＋スルーレート制限)<br/>・【TUNE ZONE 1】 横移動 RCS: lat_cmd = ff_lat + klat*error - kvlat*(v_lat - v_lat_nom)<br/>・垂直 Z 推力: vert_cmd = ff_vert + 2.50*z_err - 2.50*(vel_z - v_z_nom)<br/>・【TUNE ZONE 2】 前進メイン: clamp(0.35 * (target_vx - v_fwd), -0.25, 0.35)"]:::compute
         
-        TRANS_CMD --> WRITE["hw.write_cmd(...)<br/>thrust_x, thrust_y, torque_z, wheel_torque_x, wheel_torque_z"]:::io
+        TRANS_CMD --> WRITE["hw.write_cmd(...)<br/>thrust_x, thrust_y, thrust_z, torque_z, wheel_torque_x, wheel_torque_z"]:::io
         WRITE --> SLEEP["hw.wait_sim_us(STEP_US, kick_wdt=True)"]:::io
         SLEEP --> LOOP_START
     end
@@ -272,29 +272,28 @@ $$\text{Final Score} = \text{Checkpoint Score} + \text{Fuel Bonus} + \text{Time 
 
 ---
 
-## 6. 攻略用 3大チューニングゾーン (Tune Zones)
+## 6. 攻略用チューニングゾーン (Tune Zones)
 
-`pilot.py` 内のコメント領域 `=== TUNE ZONE ===` を書き換えてハイスコアを狙います：
+`pilot.py`（初期コード: `pilot.default.py`）内のコメント領域 `=== TUNE ZONE ===` を書き換えてハイスコアを狙います：
 
 ### 🎯 TUNE ZONE 1: 姿勢制御・ライン追従ゲイン (3D Bank-to-Translate)
 ```python
-kp = 0.90       # 旋回比例ゲイン (Yaw: 水平ライン偏差に応じた回頭トルク)
-kd = 0.15       # 旋回微分ゲイン (Yaw: S字カーブ入口・出口でのふらつき・ハンチング抑制)
-kw = 0.65       # ジャイロ角速度ダンピング (Yaw: 無摩擦空間特有の回りすぎを抑制)
-kp_roll = 1.40  # ロールバンク比例ゲイン (Roll: 3D起伏傾斜角への追従)
-kd_roll = 0.28  # ロール角速度ダンピング (Roll: バンク時のロールオーバーシュート抑制)
-klat = 0.85     # 横移動 RCS 追従ゲイン (バンク角度に沿った並進推力配分)
-kvlat = 0.55    # 横滑り速度ダンピング (無重力空間特有の慣性横揺れ収束)
+kp = 1.20       # 旋回比例ゲイン (Yaw: 方位偏差に応じた回頭トルク)
+kd = 0.60       # 旋回微分ゲイン (Yaw: 角速度ダンピング)
+kp_roll = 2.80  # ロールバンク比例ゲイン (Roll: 3D起伏傾斜角への追従)
+kd_roll = 3.20  # ロール角速度ダンピング (Roll: バンク時のロールオーバーシュート抑制)
+klat = 1.40     # 横移動 RCS 追従ゲイン (バンク角度に沿った並進推力配分)
+kvlat = 2.80    # 横滑り速度ダンピング (無重力空間特有の慣性横揺れ収束)
 ```
 
-### 🚀 TUNE ZONE 2: 目標巡航速度
+### 🚀 TUNE ZONE 2: 巡航速度の設定
 ```python
-target_vx = 1.2  # 目標巡航速度 (m/s) [タイム短縮と遠心力・立体勾配制御のトレードオフ]
+target_vx = 1.15  # 目標巡航速度 (m/s) [タイム短縮と遠心力・立体勾配制御のトレードオフ]
 ```
 
-### 🔋 TUNE ZONE 3: ハイブリッド制御 & リアクションホイール脱飽和
+### 🔋 ハイブリッド制御 & リアクションホイール脱飽和ロジック
 ```python
-# 5200 RPM以上で脱飽和開始、1800 RPM以下で通常復帰
+# ループ内脱飽和ヒステリシス（5200 RPM 超で脱飽和開始、1800 RPM 未満で通常復帰）
 if in_desat:
     if abs(wheel_rpm) < 1800.0:
         in_desat = False

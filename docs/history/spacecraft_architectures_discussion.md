@@ -1,3 +1,8 @@
+> [!NOTE]
+> **【歴史的構想アーカイブ】**
+> 本ドキュメントは 2026年10月時点（ADR #003 `config.gtr` 分離および ADR #004 RTL＋`FbbPlantBridge`＋12ch RCS 統合以前）の設計検討メモです。記載の `spacecraft.json` 方式や `config.dts` 直書き案は現行実装では採用されておらず、歴史的資料としてアーカイブしています。
+> 現行の正式設計については [ARCHITECTURE_MANIFEST.md](../../ARCHITECTURE_MANIFEST.md) および [scenario/05_panic_control/README.md](../../scenario/05_panic_control/README.md) を参照してください。
+
 # Spacecraft Customization & Architecture Exploration
 ## (自作機体・自作RTL導入に向けた4つの設計アプローチ検討書)
 

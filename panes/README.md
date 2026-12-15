@@ -6,7 +6,7 @@
 
 ## 1. SG Chaos FDIR & Scorecard (公式審判 & 自律障害復旧モニター)
 
-探査機の自律障害検知・回復（FDIR: Fault Detection, Isolation, and Recovery）状態遷移と、C++ 物理シミュレータ中央デーモン（`OfficialReferee` SSOT）による公式競技採点・ハードウェア健全性をリアルタイム監視する専用コンソールです。
+探査機の自律障害検知・回復（FDIR: Fault Detection, Isolation, and Recovery）状態遷移と、C++ 物理プラントシミュレータ（`space_physics_plant` 内 `OfficialReferee` SSOT）による公式競技採点・ハードウェア健全性をリアルタイム監視する専用コンソールです。
 
 ![SG Chaos FDIR & Scorecard UI Layout](images/sg_chaos_fdir_pane.svg)
 
@@ -27,17 +27,19 @@
 
 #### (2) 公式審判スコアカード (Official Referee SSOT)
 公平なアーケード競技性を担保するため、採点は機上 Python スクリプトではなく、外部物理シミュレータ（`space_physics_plant.cpp`）内の **`OfficialReferee` クラス**（`include/official_referee.hpp`）が一元的に判定します。
-* **確定スコア (`PTS`)**: 獲得した現在の合計得点を 24px の特大フォントで表示。
-  $$\text{Total Score} = \text{Checkpoint Score} + \text{Fuel Bonus} + \text{Time Bonus} - \text{Penalties}$$
-* **直前イベントログ**: 直近に発生した審判判定をリアルタイム表示。
+* **確定スコア (`PTS`)**: 獲得した現在の合計得点を 20px の強調フォントで表示。
+  $$\text{Total Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
+  *(※減点ペナルティはチェックポイント得点へ合算され、Stage 2〜5 ではテザー安定性・ソフトコンタクト等のステージ固有ボーナスが加算されます)*
+* **直前イベントログ (Stage 1 例)**: 直近に発生した審判判定をリアルタイム表示。
   * `Gate PASS [PERFECT] (+1,000 pts)`: ゲート中心からの誤差 $\le 5\text{cm}$ で通過。
-  * `Gate PASS [GOOD] (+500 pts)`: 誤差 $\le 15\text{cm}$ で通過。
-  * `CLIP [PENALTY] (-300 pts)`: ゲート開口枠（半径 $0.5\text{m}$）に接触。
-* **公式フライトランク (Official Grade)**:
+  * `Gate PASS [GREAT] (+800 pts)`: 誤差 $\le 12\text{cm}$ で通過。
+  * `Gate PASS [GOOD] (+500 pts)`: 誤差 $\le 20\text{cm}$ で通過。
+  * `CLIP [PENALTY] (-300 pts)`: ゲート開口枠（$\le 40\text{cm}$）に接触。
+* **公式フライトランク (Stage 1 基準 / `OfficialReferee` 準拠)**:
   * `GRADE S`（緑バッジ）: 8,000 pts 以上（ノーミス PERFECT & 高残燃料）。
-  * `GRADE A`（青バッジ）: 6,000〜7,999 pts。
-  * `GRADE B`（黄バッジ）: 4,000〜5,999 pts。
-  * `GRADE C`（赤バッジ）: 4,000 pts 未満 または コースアウト失格。
+  * `GRADE A`（青バッジ）: 6,500〜7,999 pts。
+  * `GRADE B`（黄バッジ）: 4,500〜6,499 pts。
+  * `GRADE C`（赤バッジ）: 4,500 pts 未満 または コースアウト失格。
 * **チェックポイント通過進捗**: 全 9 ゲートの通過数（例: `Checkpoints: 6 / 9`）。
 
 #### (3) 横方向偏差ゲージ (Cross-Track Error: $\Delta d$)
@@ -61,9 +63,10 @@ Stage EX 選択時に自動展開される 6-DoF 姿勢破壊・復旧診断パ�
     * `DEAD`（赤背景 `#991b1b`）: デブリ直撃により破壊・推力喪失。
   * プレイヤーは Online SysID により破損ノズル（`DEAD`）を特定・隔離し、残存ノズルのみで推力再配分制御を行います。
 
-#### (5) ハードウェア防護集計 (Hardware Defense Tally)
-* **`ECC DISCARDED`**: 宇宙放射線起因のメモリ化け・パケット破損を検知して破棄したパケット数。
-* **`WDG INTERLOCK`**: 50Hz ハートビートが途絶えた際にハードウェア非常停止を発動するウォッチドッグ保護状態（`ACTIVE (ARMED)`）。
+#### (5) ハードウェア防護ステータス表示 (Hardware Defense Tally)
+*(※現行 UI [`sg-chaos-fdir/index.js`](sg-chaos-fdir/index.js) では構造プレースホルダとして静的表示値 `0 pkts` / `ACTIVE (ARMED)` を出力しています)*
+* **`ECC DISCARDED`**: 宇宙放射線起因のメモリ化け・パケット破損検知カウンタ表示枠。
+* **`WDG INTERLOCK`**: 50Hz ハートビート断絶時のウォッチドッグ安全保護ステータス表示枠。
 
 ---
 
@@ -111,7 +114,7 @@ NASA の有人宇宙機コックピット計器規格にインスパイアされ
 コックピットの一次飛行諸元を表示する 4 セル計器です。
 * **`YAW ANGLE (ψ)`**: 機首の水平回頭角（`°`）。
 * **`ROLL (BANK: φ)`**: ロール・バンク角（`°`）。
-  * 💡 **Bank-to-Translate 自動強調**: 3次元立体カーブの登坂旋回時（$|\phi| > 2.8^\circ$）は、バンク旋回制御が機能していることを示す**パープル色 (`#c084fc`)** に自動強調点灯します。
+  * 💡 **Bank-to-Translate 自動強調**: 3次元立体カーブの登坂旋回時（$|\phi| > 0.05\text{ rad} \approx 2.86^\circ$）は、バンク旋回制御が機能していることを示す**パープル色 (`#a855f7`)** に自動強調点灯します。
 * **`ALTITUDE Z (z)`**: 探査機の重心高度（メートル）。立体峠越えの標高（$+1.5\text{m}$）との相対関係を監視。
 * **`FORWARD VEL (Vx)`**: 前進速度（m/s）。
 

@@ -1,3 +1,8 @@
+> [!NOTE]
+> **【歴史的構想アーカイブ】**
+> 本ドキュメントは 2026年10月16日時点の Stage EX 初期企画書であり、ADR #004 統合以前の仕様（144バイト SHM 直結、8スラスタ構成 T0〜T7、`space_guidance_daemon`、旧採点配分等）に基づいています。
+> 現行の Stage EX 仕様（12基 RCS、41レジスタ MMIO + `FbbPlantBridge`、`OfficialReferee` 最大 11,500 pts）については [scenario/05_panic_control/README.md](../../scenario/05_panic_control/README.md) および [ARCHITECTURE_MANIFEST.md](../../ARCHITECTURE_MANIFEST.md) を参照してください。
+
 # SpaceGuidance-FBB: Stage EX (Panic Control: Debris Collision & Emergency Recovery) 実装計画書
 
 - **文書バージョン**: 1.0.0

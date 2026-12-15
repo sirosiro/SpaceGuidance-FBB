@@ -114,8 +114,8 @@ Web ダッシュボードの 3D ビューアでは、Stage 2 専用の立体モ�
 
 ### (1) 編集対象ファイル
 ```text
-~/.fbb/plugins/SpaceGuidance-FBB/scenario/02_tether_climber/pilot.py
-（※ローカル開発環境の場合は /workspaces/SpaceGuidance-FBB/scenario/02_tether_climber/pilot.py）
+~/.fbb/plugins/fbb-plugin-space-guidance/scenario/02_tether_climber/pilot.py
+（※ローカル開発環境または fbb plugin link 経由の場合は /workspaces/SpaceGuidance-FBB/scenario/02_tether_climber/pilot.py）
 ```
 （原本への初期化・リセットは `scenario/02_tether_climber/pilot.default.py` からコピー、または Editor の `[↩ Revert Original]` で復元可能）
 
@@ -172,11 +172,11 @@ $$\text{Final Score} = \text{Beacon Score} + \text{Time Bonus} + \text{Stability
 ## 7. クイックスタート
 
 ```bash
-# Web 3D 観戦モード (F-BB 統合ラボ)
-# F-BB 統合 CLI による起動
-fbb lab ~/.fbb/plugins/SpaceGuidance-FBB/scenario/02_tether_climber
+# Web 3D 観戦モード (F-BB 統合ラボ — F-BB ルートディレクトリから実行)
+# F-BB 統合 CLI による起動（./plugins/SpaceGuidance-FBB または ~/.fbb/plugins/fbb-plugin-space-guidance を解決）
+fbb lab ./plugins/SpaceGuidance-FBB/scenario/02_tether_climber
 
-# （ローカル開発環境の場合）
+# （start_lab.sh を直接呼ぶ場合）
 # ./start_lab.sh /workspaces/SpaceGuidance-FBB/scenario/02_tether_climber
 
 # CLI 自動テスト実行 (RTL Plant-in-the-Loop)

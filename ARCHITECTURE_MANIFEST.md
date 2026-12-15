@@ -45,7 +45,7 @@ flowchart LR
             WRAP <--> IP
         end
 
-        LIB <==>|"/dev/uio0 (AXI4-Lite MMIO: 0x00〜0x9C)<br/>※F-BBでは libfpgashim.so が透過横取り"| WRAP
+        LIB <==>|"/dev/uio0 (AXI4-Lite MMIO: 0x00〜0x9C + STEP_COMMIT 0xA0)<br/>※F-BBでは libfpgashim.so が透過横取り"| WRAP
     end
 
     subgraph WORLD["ボード外部 (実機では物理宇宙へ置換)"]
@@ -58,7 +58,7 @@ flowchart LR
     PLANT ==>|"FbbPlantBridge (/tmp/fbb_plant_io.sock)<br/>plant_in_bus (センサ生値のみ)"| WRAP
 ```
 
-### 2.2 ハードウェア MMIO レジスタマップ (`space_guidance_top.v`, Base: `0x43C0_0000`, 160 バイト)
+### 2.2 ハードウェア MMIO レジスタマップ (`space_guidance_top.v` 40本: Base `0x43C0_0000`, 160B ＋ 仮想ロックステップ `STEP_COMMIT @ 0xA0`)
 
 全 5 ステージ共通の統一航空宇宙アビオニクス AXI4-Lite IP として、32-bit 整列の固定小数点（Q16.16）および整数レジスタのみで構成する（`0x00`〜`0x2C` は既存基本 12 レジスタと後方互換）。
 
@@ -69,9 +69,9 @@ flowchart LR
 | `0x08` | `SENSOR_RAW` | RO | `uint32` | 8ch×4-bit 光学 ADC / QPD / スキャナ SNR / 光学マーク生値 |
 | `0x0C` | `SENSOR_EDGE` | RO | `int32` / `uint32` | ハードウェア DSP 出力（Stage 1: `line_sensor_filter.v` Q16.16 重心、Stage 2: 光学マーク計数、Stage 3: ジョイント近接/欠陥ラッチ、Stage 4: QPD オフセット Q16.16） |
 | `0x10` | `THRUST_CMD_X` | RW | `int32` (Q16.16) | 主推進 X 指令（`-1.0..+1.0`）→ `safety_interlock` → PWM |
-| `0x14` | `THRUST_CMD_Y` | RW | `int32` (Q16.16) | 横移動 Y 指令（`-1.0..+1.0`） / Stage 3 スキャナ角（deg Q16.16）→ `safety_interlock` |
+| `0x14` | `THRUST_CMD_Y` | RW | `int32` (Q16.16) | 横移動 Y 指令（`-1.0..+1.0`） / Stage 3 正規化スキャナ角（`(angle_deg % 360) / 360.0`, `0.0..1.0`）→ `safety_interlock` |
 | `0x18` | `THRUST_CMD_Z` | RW | `int32` (Q16.16) | 垂直 Z 推力指令（`-1.0..+1.0`）→ `safety_interlock` → PWM |
-| `0x1C` | `TORQUE_CMD` | RW | `int32` (Q16.16) | Yaw RCS トルク指令（`-1.0..+1.0`） / Stage 3 スキャナビーム幅（deg Q16.16）→ `safety_interlock` |
+| `0x1C` | `TORQUE_CMD` | RW | `int32` (Q16.16) | Yaw RCS トルク指令（`-1.0..+1.0`） / Stage 3 正規化ビーム幅（`clamp(beam_width_deg / 90.0, 0, 1)`）→ `safety_interlock` |
 | `0x20` | `SAFETY_LIMIT` | RW | `uint32` (Q16.16) | ハードウェア全軸クランプ上限（既定 `0x00010000` = `1.0`） |
 | `0x24` | `WATCHDOG_KICK` | WO | `uint32` | ウォッチドッグリセット（書込ストローブ、F-BB 側 `: WO` 自動クリア対象） |
 | `0x28` | `CHAOS_FAULT_INJ` | RW | `uint32` | Bit 0: `CHAOS_SEU_INJECT`（ハードウェア SEU 擬似トリップ） |
@@ -91,9 +91,10 @@ flowchart LR
 | `0x80`–`0x88` | `RW_TACH_X/Y/Z` | RO | `int32` (Q16.16) | 3 軸リアクションホイール・タコメータ [RPM] |
 | `0x8C` | `TANK_FUEL_Q16` | RO | `uint32` (Q16.16) | 推進剤タンク残量ゲージ [0.0〜100.0 %] |
 | `0x90` | `LOAD_CELL_Q16` | RO | `int32` (Q16.16) | 歪みゲージ／ロードセル（Stage 2 テザー張力 [N], Stage 3 レール遠心荷重 [N]） |
-| `0x94` | `AUX_SENSOR_0` | RO | `int32` (Q16.16) | 補助光学センサ 0（Stage 2 横振動変位 [m], Stage 4 VBN ターゲット角 [rad]） |
-| `0x98` | `AUX_SENSOR_1` | RO | `int32` (Q16.16) | 補助光学センサ 1（Stage 4 VBN ターゲット角速度 [rad/s], Stage 3 スキャナ SNR） |
+| `0x94` | `AUX_SENSOR_0` | RO | `int32` (Q16.16) | 補助光学センサ 0（Stage 2 横振動変位 [m], Stage 4 VBN 相対ロール角誤差 `roll - target_angle` [rad]） |
+| `0x98` | `AUX_SENSOR_1` | RO | `int32` (Q16.16) | 補助光学センサ 1（Stage 4 VBN 相対角速度誤差 `omega_x - station_spin_rate` [rad/s], Stage 3 スキャナ SNR） |
 | `0x9C` | `HW_CAP_INFO` | RO | `uint32` | ハードウェア識別・リビジョン（`[31:16]=0x5347 ('SG')`, `[15:8]=version`, `[7:0]=stage_profile`） |
+| `0xA0` | `STEP_COMMIT` | WO | `uint32` | シミュレーション・ロックステップ同期ストローブ（ADR #005、`config.gtr` + `vfpga_top.v` のみ定義、`: WO` 自動クリア） |
 
 ### 2.3 アクチュエータ駆動とピンブリッジ割当 (`FbbPlantBridge`)
 - **スラスタ系 (`plant_pwm_o[31:0]`)**:
