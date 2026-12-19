@@ -1,3 +1,4 @@
+// @intent:responsibility 32-ch RCS PWM modulator + 12-ch direct pulse pass-through with 100% saturation
 // rcs_thruster_pwm.v
 // 32-channel RCS pulse-width modulator + 12ch direct pulse pass-through with true 100% saturation
 `timescale 1ns / 1ps

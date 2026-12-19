@@ -1,3 +1,4 @@
+// @intent:responsibility Thin F-BB top-level adapter (stage_profile=5) wrapping space_guidance_top
 // vfpga_top.v (Stage 5 / EX: Panic Control)
 `timescale 1ns / 1ps
 

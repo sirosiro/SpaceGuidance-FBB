@@ -1,3 +1,4 @@
+// @intent:responsibility Verilator RTL unit test for space_guidance_top AXI4-Lite, PWM, and safety interlock
 #include <iostream>
 #include <cassert>
 #include <verilated.h>

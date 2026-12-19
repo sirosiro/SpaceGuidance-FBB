@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage 3 ISS Truss Inspector autopilot (pilot.default.py is revert baseline)
 # SpaceGuidance-FBB: Stage 3 ISS Truss Inspector (RTL /dev/uio0 + Rust sg_avionics)
 
 import math

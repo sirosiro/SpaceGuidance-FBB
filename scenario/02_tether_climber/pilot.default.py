@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage 2 Orbital Tether Climber autopilot (pilot.default.py is revert baseline)
 # SpaceGuidance-FBB: Stage 2 Orbital Tether Climber (RTL /dev/uio0 + Rust sg_avionics)
 
 import os

@@ -1,3 +1,4 @@
+// @intent:responsibility Unified 40-register AXI4-Lite top-level IP core for Stages 1-5
 // space_guidance_top.v
 // Unified Top-level AXI4-Lite IP Core for SpaceGuidance System (Stages 1-5)
 `timescale 1ns / 1ps

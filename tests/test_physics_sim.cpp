@@ -1,3 +1,4 @@
+// @intent:responsibility C++/Verilator closed-loop physics co-simulation unit test
 #include <iostream>
 #include <iomanip>
 #include <cassert>

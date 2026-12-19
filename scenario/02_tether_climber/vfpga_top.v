@@ -1,3 +1,4 @@
+// @intent:responsibility Thin F-BB top-level adapter (stage_profile=2) wrapping space_guidance_top
 // vfpga_top.v (Stage 2: Tether Climber)
 `timescale 1ns / 1ps
 

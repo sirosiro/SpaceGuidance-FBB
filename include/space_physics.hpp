@@ -1,3 +1,4 @@
+// @intent:responsibility 6-DoF microgravity spacecraft physics engine interface and state definitions
 #pragma once
 #include <vector>
 #include <cmath>

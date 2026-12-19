@@ -1,3 +1,4 @@
+// @intent:responsibility Chaos FDIR console, 12-thruster health matrix, and OfficialReferee scorecard pane
 export const minApiVersion = 1;
 
 export default function ChaosFdirConsole() {

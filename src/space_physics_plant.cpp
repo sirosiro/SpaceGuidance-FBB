@@ -1,3 +1,4 @@
+// @intent:responsibility External aerospace physics plant server bridging Verilator RTL via FbbPlantBridge
 /**
  * @file space_physics_plant.cpp
  * @brief External Aerospace Physics Plant & OfficialReferee (FbbPlantBridge Server)

@@ -1,3 +1,4 @@
+// @intent:responsibility Thin F-BB top-level adapter (stage_profile=3) wrapping space_guidance_top
 // vfpga_top.v (Stage 3: ISS Truss Inspector)
 `timescale 1ns / 1ps
 

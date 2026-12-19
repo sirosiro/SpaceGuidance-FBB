@@ -1,3 +1,4 @@
+// @intent:responsibility Thin F-BB top-level adapter (stage_profile=4) wrapping space_guidance_top
 // vfpga_top.v (Stage 4: Deep Space Laser Docking)
 `timescale 1ns / 1ps
 

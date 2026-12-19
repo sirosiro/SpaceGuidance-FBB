@@ -34,7 +34,7 @@
 * **ソフトドッキング接触許容速度**: $0.005\text{ m/s} \le v_{\text{contact}} \le 0.035\text{ m/s}$
 * **光軸整定許容偏差**: $|\Delta y| \le 0.02\text{ m}$ ($2.0\text{cm}$ 以内)
 * **姿勢角・自転角速度許容偏差**: $|\Delta\theta| \le 0.03\text{ rad}$ ($1.7^\circ$ 以内), $|\Delta\omega| \le 0.02\text{ rad/s}$
-* **正面正対角許容偏差**: $|\psi| \le 0.05\text{ rad}$ ($2.9^\circ$ 以内)
+* **正面正対角許容偏差**: 物理衝突判定は $|\psi| \le 0.10\text{ rad}$ ($5.7^\circ$ 以内、`space_physics.cpp`)。標準 `pilot.py` では Phase 3→4 遷移ゲートとして $|\psi| \le 0.05\text{ rad}$ ($2.9^\circ$ 以内) を使用。
 
 ---
 

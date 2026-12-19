@@ -1,3 +1,4 @@
+// @intent:responsibility Stages 1-5 orbital, tether, ISS truss, laser docking, and debris impact physics
 #include "space_physics.hpp"
 #include <algorithm>
 #include <iostream>
@@ -88,7 +89,7 @@ void SpacePhysicsEngine::set_chaos_seed(uint32_t seed) {
 void SpacePhysicsEngine::calculate_stage4_docking_scenario(uint32_t seed) {
     chaos_seed_ = seed;
     if (seed == 0x1337) {
-        // Calibrated baseline seed: +135.0 deg initial heading mismatch, 0.020 rad/s station spin
+        // Calibrated baseline seed: +135.0 deg initial heading mismatch, 0.065 rad/s station spin
         state_.angle = 2.35619449; // +135.0 deg (facing backward-left)
         state_.yaw = state_.angle;
         state_.roll = 0.0;

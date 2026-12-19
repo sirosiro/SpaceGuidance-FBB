@@ -1,3 +1,4 @@
+// @intent:responsibility OfficialReferee SSOT scoring, checkpoint, crash, and grade evaluation engine
 #pragma once
 
 #include <algorithm>

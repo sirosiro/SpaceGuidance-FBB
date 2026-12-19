@@ -1,3 +1,4 @@
+// @intent:responsibility NASA-style Caution & Warning annunciator, fuel, RW, and attitude gauge pane
 export const minApiVersion = 1;
 
 export default function SpaceTelemetryGauge() {

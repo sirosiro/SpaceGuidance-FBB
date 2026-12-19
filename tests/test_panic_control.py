@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage EX end-to-end automated verification and score assertion test
 import json
 import os
 import subprocess

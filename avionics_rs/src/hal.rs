@@ -1,3 +1,4 @@
+// @intent:responsibility RegBus trait, /dev/uio0 mmap driver, command writes, and commit_step()
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{fence, Ordering};

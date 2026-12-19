@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage EX Panic Control detumble + 12-ch Online SysID + escape autopilot (pilot.default.py is revert baseline)
 # ==============================================================================
 # SpaceGuidance-FBB: Stage EX Panic Control Autopilot (RTL /dev/uio0 + Rust sg_avionics)
 # ==============================================================================

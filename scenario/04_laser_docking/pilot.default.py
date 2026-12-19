@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage 4 Deep Space Laser Docking 4-Phase FSM autopilot (pilot.default.py is revert baseline)
 # SpaceGuidance-FBB: Stage 4 Deep Space Laser Docking (RTL /dev/uio0 + Rust sg_avionics)
 
 import math

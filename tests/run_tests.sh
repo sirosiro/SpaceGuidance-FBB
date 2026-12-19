@@ -1,4 +1,5 @@
 #!/bin/bash
+# @intent:responsibility Unified master test runner executing Rust, C++/Verilator, and all 5 stage tests
 # ==============================================================================
 # SpaceGuidance-FBB: Unified Master Test Runner
 # ==============================================================================

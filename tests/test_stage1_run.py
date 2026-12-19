@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage 1 end-to-end automated verification and score assertion test
 import json
 import os
 import subprocess
@@ -76,6 +77,7 @@ def test_hardware_interlock_no_bypass():
         sim_env = os.environ.copy()
         sim_env["FBB_PLANT_SOCK"] = sock_path
         sim_env["FBB_PLANT_REALTIME"] = "0"
+        sim_env["FBB_PLANT_SYNC_MODE"] = "commit"
         sim_proc = subprocess.Popen(
             [os.path.join(FBB_ROOT, "vfpga_sim")],
             cwd=FBB_ROOT,
@@ -93,58 +95,44 @@ from sg_avionics import SgAvionics
 hw = SgAvionics('/dev/uio0')
 hw.kick_watchdog()
 hw.engage(True)
-nav = hw.read_nav()
-deadline = time.monotonic() + 5.0
-while nav.timestamp_us == 0 and time.monotonic() < deadline:
-    hw.kick_watchdog()
-    time.sleep(0.005)
-    nav = hw.read_nav()
+nav = hw.wait_sim_us(20_000, kick_wdt=True, timeout_s=5.0)
 assert nav.timestamp_us > 0, "Plant bridge did not advance HW_TIMESTAMP"
 
 # 1. Command +1.0 thrust_x and kick WDT -> velocity must increase
 hw.write_cmd(thrust_x=1.0)
-t0 = nav.timestamp_us
-while nav.timestamp_us < t0 + 300_000:
-    hw.kick_watchdog()
-    time.sleep(0.002)
-    nav = hw.read_nav()
+nav = hw.wait_sim_us(300_000, kick_wdt=True, timeout_s=5.0)
 assert nav.vel_x > 0.08, f"Spacecraft did not accelerate under RTL PWM! vel_x={nav.vel_x}"
 assert nav.estop_tripped == 0, f"Unexpected estop before fault test: sr=0x{nav.sr_status:x}"
 v_active = nav.vel_x
 
 # 2. Assert MANUAL_ESTOP while keeping thrust_x=1.0 -> RTL must cut PWM and freeze vel_x
 hw.estop()
-t1 = hw.read_nav().timestamp_us
-while hw.read_nav().timestamp_us < t1 + 250_000:
-    time.sleep(0.002)
-nav_estop = hw.read_nav()
+nav_estop = hw.wait_sim_us(250_000, kick_wdt=False, timeout_s=5.0)
 assert nav_estop.estop_tripped == 1, f"MANUAL_ESTOP not reflected in SR_STATUS! sr=0x{nav_estop.sr_status:x}"
 v_after_estop = nav_estop.vel_x
-time.sleep(0.05)
-nav_estop2 = hw.read_nav()
+nav_estop2 = hw.wait_sim_us(200_000, kick_wdt=False, timeout_s=5.0)
 assert abs(nav_estop2.vel_x - v_after_estop) < 0.02, f"Velocity continued changing under E-STOP: {v_after_estop} -> {nav_estop2.vel_x}"
 
-# 3. Clear faults, re-engage thrust_x=1.0, STOP kicking watchdog -> WDT must trip after 50,000 cycles (~2s sim time)
+# 3. Clear faults (commit a step so FAULT_CLEAR latches before engage overwrites CR_CTRL), then let WDT trip
 hw.clear_faults()
 hw.kick_watchdog()
+nav_clr = hw.wait_sim_us(20_000, kick_wdt=True, timeout_s=5.0)
+assert nav_clr.estop_tripped == 0, f"FAULT_CLEAR failed to clear E-STOP! sr=0x{nav_clr.sr_status:x}"
 hw.engage(True)
 hw.write_cmd(thrust_x=1.0)
-t2 = hw.read_nav().timestamp_us
-while hw.read_nav().timestamp_us < t2 + 2_600_000:
-    time.sleep(0.005)
-nav_wdt = hw.read_nav()
+nav_wdt = hw.wait_sim_us(2_600_000, kick_wdt=False, timeout_s=10.0)
 assert nav_wdt.wdg_timeout == 1, f"Watchdog failed to timeout without kicks! sr=0x{nav_wdt.sr_status:x}"
 assert nav_wdt.estop_tripped == 1, f"E-STOP not tripped after WDT! sr=0x{nav_wdt.sr_status:x}"
 v_wdt1 = nav_wdt.vel_x
-time.sleep(0.05)
-v_wdt2 = hw.read_nav().vel_x
-assert abs(v_wdt2 - v_wdt1) < 0.02, f"Spacecraft kept accelerating after WDT cutoff: {v_wdt1} -> {v_wdt2}"
+nav_wdt2 = hw.wait_sim_us(200_000, kick_wdt=False, timeout_s=5.0)
+assert abs(nav_wdt2.vel_x - v_wdt1) < 0.02, f"Spacecraft kept accelerating after WDT cutoff: {v_wdt1} -> {v_wdt2}"
 print(f"SAFETY_OK v_active={v_active:.3f} v_estop={v_after_estop:.3f} v_wdt={v_wdt1:.3f}")
 hw.close()
 """
         probe_env = os.environ.copy()
         probe_env["LD_PRELOAD"] = os.path.join(FBB_ROOT, "libfpgashim.so")
         probe_env["FBB_PLANT_REALTIME"] = "0"
+        probe_env["FBB_PLANT_SYNC_MODE"] = "commit"
         res = subprocess.run(
             ["python3", "-c", probe_code],
             env=probe_env,

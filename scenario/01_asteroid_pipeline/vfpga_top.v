@@ -1,3 +1,4 @@
+// @intent:responsibility Thin F-BB top-level adapter (stage_profile=1) wrapping space_guidance_top
 // vfpga_top.v
 // Thin F-BB Top-Level Adapter wrapping pure AXI4-Lite IP `space_guidance_top`
 // Connects F-BB bus (addr/w_data/w_en/r_data) and FbbPlantBridge wide ports.

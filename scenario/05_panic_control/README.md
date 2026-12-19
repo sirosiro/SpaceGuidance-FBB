@@ -10,7 +10,7 @@
 
 デブリ衝突の巨大な衝撃力積により、探査機は **3軸（ロール・ピッチ・ヨー）にわたる毎秒140度超（$|\vec{\omega}_0| \approx 2.5\text{ rad/s}$）の激しい3軸高速タンブリング（スピン）** に陥り、さらに機体に搭載された **12基の 6-DoF RCS パルススラスタのうち、衝突点近傍のノズル（1〜2基）が物理的に破損・不発** となりました。加えて、推進剤配管の損傷により燃料が時間とともに自然流出（微小リーク）しています。
 
-完全無摩擦の宇宙空間では、何もしなければ探査機は永遠に回転し続け、燃料を失って宇宙の藻屑と化します。プレイヤーはジョイスティックによる手動操作を一切使わず、**自律制御スクリプト（`pilot.py`）** のみを用いて以下の4フェーズのリカバリーを成し遂げなければなりません：
+完全無摩擦の宇宙空間では、何もしなければ探査機は永遠に回転し続け、燃料を失って制御不能に陥ります。プレイヤーはジョイスティックによる手動操作を一切使わず、**自律制御スクリプト（`pilot.py`）** のみを用いて以下の4フェーズのリカバリーを成し遂げなければなりません：
 
 ```mermaid
 graph TD
@@ -126,7 +126,7 @@ hw = SgAvionics("/dev/uio0")
 hw.set_safety_limit(1.0)
 hw.engage(mission_engage=True)
 
-# 1. 生レジスタからの航法・IMU状態取得 (thruster_health 等の神視点データは存在しない)
+# 1. 生レジスタからの航法・IMU状態取得 (thruster_health 等のオラクルデータは存在しない)
 nav = hw.read_nav()
 # nav.pos_x, nav.pos_y, nav.pos_z
 # nav.roll, nav.pitch, nav.yaw
@@ -208,7 +208,7 @@ $$\text{Final Score} = \text{Checkpoint Score} + \text{Bonus Score}$$
 
 ### (3) フライトランク認定基準
 
-* 🏆 **GRADE S (Elite Astronaut)**: **8,000 pts 以上**（超高速デタンブル、残燃料70%以上、安全ゲート中央通過、デブリ完全回避）
+* 🏆 **GRADE S (Elite Astronaut)**: **8,000 pts 以上**（迅速なデタンブル、残燃料70%以上、安全ゲート中央通過、デブリ完全回避）
 * 🥇 **GRADE A (Certified)**: 6,500 〜 7,999 pts
 * 🥈 **GRADE B (Standard)**: 5,000 〜 6,499 pts
 * 🥉 **GRADE C (Pass)**: 5,000 pts 未満
@@ -261,7 +261,7 @@ escape_speed_target = 1.50 # 目標脱出速度 (m/s)
 
 | 設定値 | 機体の物理的反応 | メリット | デメリット・リスク |
 | :--- | :--- | :--- | :--- |
-| **高速化**<br>($1.50 \to 3.0 \sim 4.5\text{ m/s}$) | 生存スラスタがロングバーンを継続し、高速ロケットのようにデブリ帯を突き抜ける。 | **最速脱出によるタイムボーナス大**。<br>配管からの燃料リークによる損失時間を最小化。 | スピード過多で横方向（Y/Z軸）の微調整が効かず、出口ゲート枠に激突して **`CLIP [PENALTY] (-300 pts)`** を食らうリスク急増。 |
+| **高速化**<br>($1.50 \to 3.0 \sim 4.5\text{ m/s}$) | 生存スラスタがロングバーンを継続し、高速ロケットのようにデブリ帯を突き抜ける。 | **最速脱出によるタイムボーナス大**。<br>配管からの燃料リークによる損失時間を最小化。 | スピード過多で横方向（Y/Z軸）の微調整が効かず、出口ゲート枠外（$r > 7.0\text{ m}$）へ逸脱して **`OFF-GATE (+0 pts)`** となるリスク急増。 |
 | **低速化**<br>($1.50 \to 0.8 \sim 1.2\text{ m/s}$) | ゆったりと慎重に巡航。 | 視線誘導（Line-of-Sight）が完璧に機能し、ゲート中心 $r \le 1.0\text{m}$ の **`BULLSEYE (+2,500 pts)`** を確実に射抜ける。 | 脱出までに時間がかかるため、時間経過に伴う燃料自然流出（$-0.15\%/\text{s}$）で残燃料ボーナスが目減りする。 |
 
 > 💡 **攻略のスイートスポット**:  
@@ -412,6 +412,12 @@ C++ では、`/dev/uio0` を開いて 32-bit `volatile uint32_t*` として `mma
 static inline int32_t to_q16(double v) { return static_cast<int32_t>(v * 65536.0); }
 static inline double from_q16(uint32_t r) { return static_cast<int32_t>(r) / 65536.0; }
 
+static inline uint64_t read_sim_us(volatile uint32_t* mmio) {
+    uint32_t hi1, lo, hi2;
+    do { hi1 = mmio[0x4C / 4]; lo = mmio[0x48 / 4]; hi2 = mmio[0x4C / 4]; } while (hi1 != hi2);
+    return (static_cast<uint64_t>(hi1) << 32) | lo;
+}
+
 int main() {
     int fd = open("/dev/uio0", O_RDWR);
     if (fd < 0) return 1;
@@ -421,6 +427,7 @@ int main() {
     mmio[0x20 / 4] = 0x00010000u; // SAFETY_LIMIT = 1.0
     mmio[0x00 / 4] = 0x09u;       // CR_CTRL = ENABLE | MISSION_ENGAGE
 
+    uint64_t last_us = read_sim_us(mmio);
     while (from_q16(mmio[0x74 / 4]) < 35.0) {
         mmio[0x24 / 4] = 1u; // WATCHDOG_KICK (WO)
         double wx = from_q16(mmio[0x50 / 4]);
@@ -429,7 +436,9 @@ int main() {
         mmio[0x38 / 4] = static_cast<uint32_t>(to_q16(-wx * 0.85)); // WHEEL_TORQUE_X
         mmio[0x3C / 4] = static_cast<uint32_t>(to_q16(-wy * 0.85)); // WHEEL_TORQUE_Y
         mmio[0x2C / 4] = static_cast<uint32_t>(to_q16(-wz * 0.85)); // WHEEL_TORQUE_CMD
-        usleep(20000);
+        mmio[0xA0 / 4] = 1u; // STEP_COMMIT (WO): --plant-sync commit 厳密ロックステップ同期
+        while (read_sim_us(mmio) < last_us + 20000ULL) { usleep(200); }
+        last_us = read_sim_us(mmio);
     }
 
     mmio[0x00 / 4] = 0u;
@@ -464,7 +473,7 @@ sg_avionics = { path = "../../avionics_rs" }
 ```rust
 // src/main.rs
 use sg_avionics::{
-    hal::{read_raw_regs, write_control_cmd},
+    hal::{commit_step, read_raw_regs, write_control_cmd},
     regs::{CR_ENABLE, CR_MISSION_ENGAGE, REG_CR_CTRL, REG_SAFETY_LIMIT, REG_WATCHDOG_KICK, f64_to_q16},
     Navigator, RegBus, SgControlCmd, UioMmio,
 };
@@ -478,6 +487,7 @@ fn main() -> Result<(), i32> {
     bus.write_u32(REG_SAFETY_LIMIT, f64_to_q16(1.0));
     bus.write_u32(REG_CR_CTRL, CR_ENABLE | CR_MISSION_ENGAGE);
 
+    let mut last_us = read_raw_regs(&bus).timestamp_us;
     loop {
         bus.write_u32(REG_WATCHDOG_KICK, 1);
         let raw = read_raw_regs(&bus);
@@ -493,7 +503,15 @@ fn main() -> Result<(), i32> {
             ..Default::default()
         };
         write_control_cmd(&bus, &cmd);
-        sleep(Duration::from_millis(20));
+        commit_step(&bus); // STEP_COMMIT (WO): --plant-sync commit 厳密ロックステップ同期
+        loop {
+            let ts = read_raw_regs(&bus).timestamp_us;
+            if ts >= last_us.saturating_add(20_000) {
+                last_us = ts;
+                break;
+            }
+            sleep(Duration::from_micros(200));
+        }
     }
     bus.write_u32(REG_CR_CTRL, 0);
     Ok(())

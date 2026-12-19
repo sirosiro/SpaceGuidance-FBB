@@ -1,3 +1,4 @@
+// @intent:responsibility C-ABI (extern C) bindings exported in libsg_avionics.so for Python/C++ callers
 use core::ffi::{c_char, CStr};
 
 use crate::hal::{commit_step, read_raw_regs, write_control_cmd, RegBus, SgControlCmd, SgRawRegs, UioMmio};

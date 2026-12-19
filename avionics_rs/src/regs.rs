@@ -1,3 +1,4 @@
+// @intent:responsibility /dev/uio0 MMIO register offsets (0x00-0xA0), bitmasks, and Q16.16 helpers
 //! Hardware MMIO Register Offsets (space_guidance_top.v, Base 0x43C0_0000)
 
 pub const UIO_MAP_SIZE: usize = 4096;

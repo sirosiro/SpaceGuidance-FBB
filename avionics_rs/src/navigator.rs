@@ -1,3 +1,4 @@
+// @intent:responsibility Pure-Rust sensor fusion / navigation state estimator (Navigator, SgNavState)
 use core::f64::consts::PI;
 
 use crate::hal::SgRawRegs;

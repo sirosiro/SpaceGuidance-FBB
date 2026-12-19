@@ -1,3 +1,4 @@
+// @intent:responsibility Zero-dependency Rust avionics HAL, navigator, and C-FFI crate entry point
 //! Zero-dependency Rust Avionics HAL & Navigator Library for SpaceGuidance-FBB
 
 pub mod regs;

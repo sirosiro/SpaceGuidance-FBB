@@ -1,4 +1,5 @@
 #!/bin/bash
+# @intent:responsibility Unified stage runner launching space_physics_plant, Verilator RTL, and pilot.py
 set -e
 
 if [ "$#" -lt 2 ]; then

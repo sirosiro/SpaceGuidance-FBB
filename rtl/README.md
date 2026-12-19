@@ -59,7 +59,7 @@ graph TD
 
 ## 3. レジスタマップ (Unified AXI4-Lite MMIO: `0x00` 〜 `0x9C` / 40レジスタ)
 
-AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 ステージ共通レジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠。※シミュレーションの Strict Lockstep 同期時は、`scenario/*/config.gtr` および `vfpga_top.v` ラッパー側に仮想ストローブ `STEP_COMMIT @ 0xA0 : WO` が追加されます）。
+AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 ステージ共通レジスタ一覧です（ベースアドレスは DTS の `reg` 属性に準拠。※シミュレーションの Strict Lockstep 同期時は、`scenario/*/config.gtr` に仮想ストローブ `STEP_COMMIT @ 0xA0 : WO` が定義され、F-BB C++ `sim_main.cpp` でインターセプト・自動クリアされます）。
 
 | オフセット | レジスタ名 | アクセス | 型 / 形式 | 説明 |
 | :---: | :--- | :---: | :---: | :--- |

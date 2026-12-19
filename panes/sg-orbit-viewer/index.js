@@ -1,3 +1,4 @@
+// @intent:responsibility 3D cyber wireframe orbit viewer pane consuming /tmp/fbb_scenario_telemetry.json
 export const minApiVersion = 1;
 
 // ============================================================================

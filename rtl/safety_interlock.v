@@ -1,3 +1,4 @@
+// @intent:responsibility Watchdog timer, 10-bit SEU parity monitor, 9-axis clamping, and E-STOP interlock
 // safety_interlock.v
 // Watchdog timer, 10-bit independent SEU parity monitor, 9-axis clamping, and E-STOP interlock
 `timescale 1ns / 1ps

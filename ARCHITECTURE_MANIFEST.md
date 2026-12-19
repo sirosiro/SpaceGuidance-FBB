@@ -14,7 +14,7 @@ F-BB は AMD Xilinx Zynq 等の SoC-FPGA ボードをホスト PC 上で再現�
 2. **PS / PL 責務分離と Rust 基盤サポートライブラリ (`sg_avionics`)**:
    - **PL (FPGA RTL: `rtl/space_guidance_top.v`)**: ハードウェア安全保護（ウォッチドッグ、E-STOP、独立パリティによる SEU 監視、全軸両極性クランプ）、アクチュエータ変調（PWM / 12ch パルス / RW 目標トルク出力）、決定論的センサ前処理（8ch 光学重心 DSP 等）、ハードウェアタイムスタンプ（`HW_TIMESTAMP`）、および生センサ I/F に責務を限定する。位置・速度・姿勢推定等の高次航法演算は RTL に置かない。
    - **PS サポートライブラリ (`sg_avionics`)**: 外部クレート依存ゼロの Rust コア（`rlib` + `cdylib` `libsg_avionics.so`）として実装し、`/dev/uio0` への直接 libc `open`/`mmap` による HAL 層と、RTL の生センサレジスタ＋`HW_TIMESTAMP` のみから位置・速度・姿勢・偏差を推定する航法推定層（Navigator / Estimator）を単一情報源（Single Source of Truth）として提供する。`pilot.py` からは Python 標準 `ctypes` ラッパー経由で利用し、将来の `pilot.rs` / `pilot.cpp` からは同一コアを直接リンク・参照可能とする。上級者向けに生レジスタ直読 API も公開する。
-3. **公式審判と神視点データの完全隔離 (Official Referee SSOT & Oracle Isolation)**:
+3. **公式審判とオラクルデータ（審判内部情報）の完全隔離 (Official Referee SSOT & Oracle Isolation)**:
    - スコアリング、チェックポイント通過判定、ミッション合否、公式グレード判定は、ボード外部の物理プラント内 `OfficialReferee` が唯一の真実（SSOT）として決定する。
    - 公式審判データ（`official_score`, `passed_gates`, `official_grade`, `last_event` 等）および Stage EX のデブリ衝突内部情報（`thruster_health`, `damaged_thruster_1/2`, `debris_spawn_*` 等）は **RTL レジスタ（`/dev/uio0`）から完全に除外** する。Stage EX の破損ノズル特定は、`pilot.py` が `RCS_PULSE_MASK` でテスト噴射し、`HW_TIMESTAMP` 同期のもと `IMU_GYRO_X/Y/Z` の物理応答差から自律同定（Online SysID）する。
    - これら外部観測情報は観測プレーン契約（`/tmp/fbb_scenario_telemetry.json` → Web ダッシュボード、およびランナー標準出力）のみへ配信する。
@@ -94,7 +94,7 @@ flowchart LR
 | `0x94` | `AUX_SENSOR_0` | RO | `int32` (Q16.16) | 補助光学センサ 0（Stage 2 横振動変位 [m], Stage 4 VBN 相対ロール角誤差 `roll - target_angle` [rad]） |
 | `0x98` | `AUX_SENSOR_1` | RO | `int32` (Q16.16) | 補助光学センサ 1（Stage 4 VBN 相対角速度誤差 `omega_x - station_spin_rate` [rad/s], Stage 3 スキャナ SNR） |
 | `0x9C` | `HW_CAP_INFO` | RO | `uint32` | ハードウェア識別・リビジョン（`[31:16]=0x5347 ('SG')`, `[15:8]=version`, `[7:0]=stage_profile`） |
-| `0xA0` | `STEP_COMMIT` | WO | `uint32` | シミュレーション・ロックステップ同期ストローブ（ADR #005、`config.gtr` + `vfpga_top.v` のみ定義、`: WO` 自動クリア） |
+| `0xA0` | `STEP_COMMIT` | WO | `uint32` | シミュレーション・ロックステップ同期ストローブ（ADR #005、`config.gtr` 定義＋ F-BB C++ `sim_main.cpp` 仮想インターセプト、`: WO` 自動クリア） |
 
 ### 2.3 アクチュエータ駆動とピンブリッジ割当 (`FbbPlantBridge`)
 - **スラスタ系 (`plant_pwm_o[31:0]`)**:
@@ -140,11 +140,11 @@ flowchart LR
 
 - **2026-12-05: ADR #004 RTL 迂回禁止（No-Bypass）、PS/PL/外部物理の 3 層分離、および依存ゼロ Rust 航法サポートライブラリ (`sg_avionics`) の導入**
   - **Context**:
-    従来の構成では `pilot.py` が共有メモリ経由で C++ 物理デーモン（`space_guidance_daemon`）へ直接接続しており、`rtl/space_guidance_top.v` が通常実行経路に関与せず、さらに `OfficialReferee` のスコアや Stage EX の `thruster_health` 等の神視点データが UIO 空間へ混入していた。これは Zynq SoC-FPGA ボードを模擬する F-BB の本質と実機移行性に反する。
+    従来の構成では `pilot.py` が共有メモリ経由で C++ 物理デーモン（`space_guidance_daemon`）へ直接接続しており、`rtl/space_guidance_top.v` が通常実行経路に関与せず、さらに `OfficialReferee` のスコアや Stage EX の `thruster_health` 等のオラクルデータが UIO 空間へ混入していた。これは Zynq SoC-FPGA ボードを模擬する F-BB の本質と実機移行性に反する。
   - **Decision**:
     1. **RTL 迂回の完全禁止と F-BB 標準 `vfpga_sim` 実行（F-BB ADR #018 連携）**:
        `pilot.py` は必ず `/dev/uio0` を通じて F-BB の `vfpga_sim` 上で動作する実 Verilator RTL（`rtl/space_guidance_top.v`）のレジスタを操作する。外部物理プラント（`space_physics_plant`）は `/tmp/vfpga_reg` を開かず、汎用 `FbbPlantBridge`（`/tmp/fbb_plant_io.sock`）経由で RTL の 256 クロック PWM 積算値および安全クランプ済み出力のみを受け取り、物理計算後のセンサ生値を RTL 入力ピンへ返す。
-    2. **RTL 責務の厳格化と神視点データ・`thruster_health` の完全排除**:
+    2. **RTL 責務の厳格化とオラクルデータ・`thruster_health` の完全排除**:
        `space_guidance_top.v` は全 5 ステージ共通の統一 AXI4-Lite IP（`0x00`〜`0x9C`、固定小数点・整数のみ）とし、安全保護・PWM/12ch 変調・センサ前処理・`HW_TIMESTAMP`・生センサ I/F のみを担う。`OfficialReferee` および Stage EX の `thruster_health` は `/dev/uio0` から完全に排除し、Stage EX の破損ノズル特定は `HW_TIMESTAMP` 同期＋`IMU_GYRO` 応答による純正 Online SysID とする。
     3. **PS 側専用サポートライブラリ (`sg_avionics`) の依存ゼロ Rust (`rlib` + `cdylib`) 採用**:
        学習曲線の維持と将来の `pilot.rs` / `pilot.cpp`（さらには実機 Zynq / Cortex-R5）への展開を両立するため、外部クレート依存ゼロの Rust クレートとして HAL（直接 libc `open`/`mmap`）と航法推定器（Navigator: 生センサ＋`HW_TIMESTAMP` からの状態推定）を一元実装し、`pilot.py` からは Python 標準 `ctypes` ラッパーで利用する。

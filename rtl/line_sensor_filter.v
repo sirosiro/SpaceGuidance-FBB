@@ -1,3 +1,4 @@
+// @intent:responsibility 8-channel optical line sensor ADC filter and centroid calculator
 // line_sensor_filter.v
 // 8-channel optical line sensor ADC filter and centroid calculator
 `timescale 1ns / 1ps

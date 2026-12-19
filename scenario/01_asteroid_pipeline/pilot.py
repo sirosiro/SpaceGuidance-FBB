@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Stage 1 Asteroid Pipeline autopilot (pilot.default.py is revert baseline)
 # ==============================================================================
 # SpaceGuidance-FBB: Stage 1 Asteroid Pipeline Inspector (3D Bank-to-Translate)
 # ==============================================================================

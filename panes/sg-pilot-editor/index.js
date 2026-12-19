@@ -1,3 +1,4 @@
+// @intent:responsibility In-dashboard pilot.py live editor with TUNE ZONE jump, save, and revert controls
 export const minApiVersion = 1;
 
 // =============================================================================

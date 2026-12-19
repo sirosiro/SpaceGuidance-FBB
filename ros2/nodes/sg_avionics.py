@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @intent:responsibility Python ctypes wrapper (SgAvionics, UartTee) for libsg_avionics.so
 """
 Python ctypes wrapper for the zero-dependency Rust `sg_avionics` library (`libsg_avionics.so`).
 

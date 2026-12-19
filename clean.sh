@@ -1,4 +1,5 @@
 #!/bin/bash
+# @intent:responsibility Cleans build outputs, Verilator models, compiled binaries, logs, and caches
 # ==============================================================================
 # SpaceGuidance-FBB: Clean Script
 # ==============================================================================

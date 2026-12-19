@@ -1,3 +1,4 @@
+// @intent:responsibility Minimal C firmware bridge stub verifying /dev/uio0 availability for F-BB build
 #include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
