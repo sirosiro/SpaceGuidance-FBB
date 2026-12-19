@@ -106,8 +106,8 @@ NASA の有人宇宙機コックピット計器規格にインスパイアされ
 
 #### (4) 光学センサ重心 & 太陽光直射グレアインジケータ (Optical Sensor Centroid)
 * 通常時は 8ch 光学センサアレイから得られたライン重心偏差（メートル）を表示。
-* **太陽光直射グレア検知時**:
-  * 8 素子すべてが直射光で飽和（`sensor_raw == 0xFFFFFFFF`）した瞬間に、表示が `[SATURATED: SOLAR GLARE]` へ切り替わります。
+* **太陽光直射グレア検知時（Stage 1 限定）**:
+  * Stage 1（`stage_id === 1`）において 8 素子すべてが直射光で飽和（`sensor_raw == 0xFFFFFFFF`）した瞬間に、表示が `[SATURATED: SOLAR GLARE]` へ切り替わります（Stage 2 以降では RTL の `use_ext_sensor_edge_i` および UI の `stage_id === 1` ガードにより抑止）。
   * ペイン枠線が**赤色の点滅枠（警告ボーダー）**（`box-shadow: 0 0 12px rgba(239, 68, 68, 0.6)`）で点滅発光し、パイロットに推測航法（Dead Reckoning）への緊急移行を促します。
 
 #### (5) 探査機 3次元姿勢 & 飛行速度 2×2 グリッド

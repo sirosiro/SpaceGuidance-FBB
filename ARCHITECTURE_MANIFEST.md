@@ -65,9 +65,9 @@ flowchart LR
 | オフセット | レジスタ名 | 属性 | 形式 | 仕様（実機 Zynq PL IP 契約） |
 | :---: | :--- | :---: | :---: | :--- |
 | `0x00` | `CR_CTRL` | RW | `uint32` | Bit 0: `ENABLE`, Bit 1: `MANUAL_ESTOP`, Bit 2: `FAULT_CLEAR`, Bit 3: `MISSION_ENGAGE` |
-| `0x04` | `SR_STATUS` | RO | `uint32` | Bit 0: `ENABLED`, Bit 1: `ESTOP_TRIPPED`, Bit 2: `SEU_ALERT`, Bit 3: `WDG_TIMEOUT`, Bit 4: `SENSOR_SATURATED` |
-| `0x08` | `SENSOR_RAW` | RO | `uint32` | 8ch×4-bit 光学 ADC / QPD / スキャナ SNR / 光学マーク生値 |
-| `0x0C` | `SENSOR_EDGE` | RO | `int32` / `uint32` | ハードウェア DSP 出力（Stage 1: `line_sensor_filter.v` Q16.16 重心、Stage 2: 光学マーク計数、Stage 3: ジョイント近接/欠陥ラッチ、Stage 4: QPD オフセット Q16.16） |
+| `0x04` | `SR_STATUS` | RO | `uint32` | Bit 0: `ENABLED`, Bit 1: `ESTOP_TRIPPED`, Bit 2: `SEU_ALERT`, Bit 3: `WDG_TIMEOUT`, Bit 4: `SENSOR_SATURATED`（RTL で `!use_ext_sensor_edge_i && line_sensor_saturated \| ext_sensor_saturated_i` とし Stage 1 限定） |
+| `0x08` | `SENSOR_RAW` | RO | `uint32` | 8ch×4-bit 光学 ADC / QPD / スキャナ SNR / Stage 5 は `0x00FFFF00u` マスクにより `[15:8]` (`gyro_mag`) のみ公開（`[7:0]` `thruster_health_mask` と `[31:24]` `is_detumbled` オラクルを遮断） |
+| `0x0C` | `SENSOR_EDGE` | RO | `int32` / `uint32` | ハードウェア DSP 出力（Stage 1: `line_sensor_filter.v` Q16.16 重心、Stage 2: 光学マーク整数値、Stage 3: `(det_cnt << 24) \| (det_mask << 20) \| (joint_mask << 16) \| uint16(px * 100.0)`、Stage 4: QPD オフセット Q16.16。`Navigator` は Stage 2/3/5 で Q16.16 範囲ゲートをスキップ、Stage 4 は `[-50, 50]`） |
 | `0x10` | `THRUST_CMD_X` | RW | `int32` (Q16.16) | 主推進 X 指令（`-1.0..+1.0`）→ `safety_interlock` → PWM |
 | `0x14` | `THRUST_CMD_Y` | RW | `int32` (Q16.16) | 横移動 Y 指令（`-1.0..+1.0`） / Stage 3 正規化スキャナ角（`(angle_deg % 360) / 360.0`, `0.0..1.0`）→ `safety_interlock` |
 | `0x18` | `THRUST_CMD_Z` | RW | `int32` (Q16.16) | 垂直 Z 推力指令（`-1.0..+1.0`）→ `safety_interlock` → PWM |

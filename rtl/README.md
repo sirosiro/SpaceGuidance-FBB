@@ -64,9 +64,9 @@ AXI4-Lite バス（8-bit アドレス空間）からアクセス可能な全 5 �
 | オフセット | レジスタ名 | アクセス | 型 / 形式 | 説明 |
 | :---: | :--- | :---: | :---: | :--- |
 | `0x00` | **`CR_CTRL`** | R/W | `uint32` | 制御レジスタ<br>・Bit 0: `SYSTEM_ENABLE` (1 で回路動作有効化)<br>・Bit 1: `MANUAL_ESTOP` (1 で手動緊急停止)<br>・Bit 2: `FAULT_CLEAR` (1書込みで E-STOP/SEU ラッチクリア・自己クリア)<br>・Bit 3: `MISSION_ENGAGE` (`CR_MISSION_ENGAGE`: ミッション開始フラグ) |
-| `0x04` | **`SR_STATUS`** | R | `uint32` | ステータスレジスタ<br>・Bit 0: `SYSTEM_ENABLE_STATUS`<br>・Bit 1: `ESTOP_TRIPPED` (非常停止発動中)<br>・Bit 2: `SEU_ALERT` (宇宙線ビット反転検知)<br>・Bit 3: `WDG_TIMEOUT` (ウォッチドッグ満了)<br>・Bit 4: `SENSOR_SATURATED` (太陽光等センサ飽和検知) |
-| `0x08` | **`SENSOR_RAW`** | R | `uint32` | 8ch 光学ラインセンサ ADC 生値（各 4-bit $\times$ 8チャンネル） |
-| `0x0C` | **`SENSOR_EDGE`** | R | `int32` (Q16.16) | センサ重心位置（内部 DSP 出力または外部高精度 QPD/エッジ入力を切替） |
+| `0x04` | **`SR_STATUS`** | R | `uint32` | ステータスレジスタ<br>・Bit 0: `SYSTEM_ENABLE_STATUS`<br>・Bit 1: `ESTOP_TRIPPED` (非常停止発動中)<br>・Bit 2: `SEU_ALERT` (宇宙線ビット反転検知)<br>・Bit 3: `WDG_TIMEOUT` (ウォッチドッグ満了)<br>・Bit 4: `SENSOR_SATURATED` (太陽光等センサ飽和検知、`!use_ext_sensor_edge_i` により Stage 1 限定または外部飽和入力時のみ) |
+| `0x08` | **`SENSOR_RAW`** | R | `uint32` | 8ch 光学ラインセンサ ADC 生値（各 4-bit $\times$ 8チャンネル）。Stage 5 ではプラント側で `0x00FFFF00u` マスクを適用し、`[15:8]` (`gyro_mag`) のみ公開（`[7:0]` 健全性マスク・`[31:24]` `is_detumbled` オラクル遮断） |
+| `0x0C` | **`SENSOR_EDGE`** | R | `int32` / `uint32` | Stage 1/4: 符号付き Q16.16 重心/Yオフセット、Stage 2: 光学マーク整数値、Stage 3: パック整数 `(det_cnt << 24) \| (det_mask << 20) \| (joint_mask << 16) \| uint16(px * 100.0)` |
 | `0x10` | **`THRUST_CMD_X`**| R/W | `int32` (Q16.16) | X軸主推力指令値（読出し時はインターロック・クランプ後を返却） |
 | `0x14` | **`THRUST_CMD_Y`**| R/W | `int32` (Q16.16) | Y軸横移動推力指令値（同上） |
 | `0x18` | **`THRUST_CMD_Z`**| R/W | `int32` (Q16.16) | Z軸垂直推力指令値（同上） |

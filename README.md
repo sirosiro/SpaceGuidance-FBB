@@ -208,9 +208,9 @@ flowchart LR
 | オフセット | レジスタ名 | 属性 | 説明 |
 | :--- | :--- | :---: | :--- |
 | `0x00` | `CR_CTRL` | R/W | システム制御（Bit 0: Enable, Bit 1: E-STOP, Bit 2: Fault Clear パルス(自己クリア), Bit 3: Mission Engage） |
-| `0x04` | `SR_STATUS` | R | ステータス（Bit 0: Active, Bit 1: E-STOP Interlock, Bit 2: SEU Alert, Bit 3: WDG_TIMEOUT, Bit 4: SENSOR_SATURATED） |
-| `0x08` | `SENSOR_RAW` | R | センサ受光強度 ADC 生データ（Stage 1: 8ch 光学 / Stage 4: QPD） |
-| `0x0C` | `SENSOR_EDGE` | R | 光学重心偏差（符号付き Q16.16: 内部重心演算回路または外部センサ入力） |
+| `0x04` | `SR_STATUS` | R | ステータス（Bit 0: Active, Bit 1: E-STOP Interlock, Bit 2: SEU Alert, Bit 3: WDG_TIMEOUT, Bit 4: SENSOR_SATURATED ※Stage 1 または外部飽和入力時のみ） |
+| `0x08` | `SENSOR_RAW` | R | センサ受光強度 ADC 生データ（Stage 1: 8ch 光学 / Stage 4: QPD / Stage 5: `gyro_mag[15:8]` のみ、`[7:0]` 健全性マスクと `[31:24]` `is_detumbled` オラクルは `0x00FFFF00u` で遮断） |
+| `0x0C` | `SENSOR_EDGE` | R | Stage 1/4: 符号付き Q16.16 偏差 / Stage 2: 光学マーク整数値 / Stage 3: パック整数 `(det_cnt << 24) \| (det_mask << 20) \| (joint_mask << 16) \| uint16(px*100)` |
 | `0x10` | `THRUST_CMD_X` | R/W | X軸（メイン推進 / 登坂）推力指令値（安全クランプ後の値をリードバック、Q16.16） |
 | `0x14` | `THRUST_CMD_Y` | R/W | Y軸（ラテラル横移動）推力指令値（Q16.16） |
 | `0x18` | `THRUST_CMD_Z` | R/W | Z軸（垂直）推力指令値（Q16.16） |
