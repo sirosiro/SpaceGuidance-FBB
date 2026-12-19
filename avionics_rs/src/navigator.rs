@@ -312,7 +312,17 @@ impl Navigator {
         let (load_cell, gl) = self.load_f.update(q16_to_f64(raw.load_cell_q16 as u32), &load_cfg, eff_dt);
         let (aux_0, g0) = self.aux_f[0].update(q16_to_f64(raw.aux_sensor_0_q16 as u32), &aux0_cfg, eff_dt);
         let (aux_1, g1) = self.aux_f[1].update(q16_to_f64(raw.aux_sensor_1_q16 as u32), &aux1_cfg, eff_dt);
-        let (sensor_edge_q16, ge) = self.edge_f.update(q16_to_f64(raw.sensor_edge as u32), &edge_cfg, eff_dt);
+        let (sensor_edge_q16, ge) = if stage_profile == 1 || stage_profile == 4 {
+            let eff_edge_cfg = if stage_profile == 4 {
+                ChannelConfig { abs_min: -50.0, abs_max: 50.0, max_step_delta: 5.0, dt_slope: 20.0, wrap_pi: false }
+            } else {
+                edge_cfg
+            };
+            self.edge_f.update(q16_to_f64(raw.sensor_edge as u32), &eff_edge_cfg, eff_dt)
+        } else {
+            // Stages 2/3/5 pack integer/bitfield telemetry (or 0) into SENSOR_EDGE; skip Q16.16 range gate
+            (q16_to_f64(raw.sensor_edge as u32), false)
+        };
         if gf || gl || g0 || g1 || ge {
             glitch = true;
         }

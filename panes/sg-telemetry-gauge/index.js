@@ -28,7 +28,7 @@ export default function SpaceTelemetryGauge() {
       setData(prev => ({
         ...prev,
         ...j,
-        sensor_saturated: (j.sensor_raw === 0xFFFFFFFF)
+        sensor_saturated: ((j.stage_id ?? 1) === 1) && (j.sensor_raw === 0xFFFFFFFF)
       }));
       if (historical) {
         isTimeTravelRef.current = true;

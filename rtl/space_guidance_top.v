@@ -185,7 +185,7 @@ module space_guidance_top #(
     // Internal signals
     wire [31:0] line_centroid_q16;
     wire        line_sensor_saturated;
-    wire        sensor_saturated = line_sensor_saturated | ext_sensor_saturated_i;
+    wire        sensor_saturated = (!use_ext_sensor_edge_i && line_sensor_saturated) | ext_sensor_saturated_i;
     wire [31:0] sensor_edge_mux  = use_ext_sensor_edge_i ? ext_sensor_edge_i : line_centroid_q16;
     wire        estop_tripped;
     wire        wdg_timeout;

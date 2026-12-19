@@ -20,26 +20,54 @@ fi
 
 PLANT_PID=""
 PILOT_PID=""
+PLANT_PID_FILE="/tmp/sg_fbb_plant.pid"
+PILOT_PID_FILE="/tmp/sg_fbb_pilot.pid"
 SOCK_PATH="${FBB_PLANT_SOCK:-/tmp/fbb_plant_io.sock}"
+
+stop_pid_gracefully() {
+    local pid="$1"
+    [ -n "$pid" ] || return 0
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+    if [ "$pid" -eq "$$" ] || [ "$pid" -eq "$PPID" ]; then
+        return 0
+    fi
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -TERM "$pid" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                return 0
+            fi
+            sleep 0.05
+        done
+        kill -9 "$pid" 2>/dev/null || true
+    fi
+}
+
+stop_pid_file() {
+    local pid_file="$1"
+    if [ -f "$pid_file" ]; then
+        local pid
+        pid=$(cat "$pid_file" 2>/dev/null || true)
+        stop_pid_gracefully "$pid"
+        rm -f "$pid_file"
+    fi
+}
 
 cleanup() {
     trap - EXIT INT TERM
-    if [ -n "$PILOT_PID" ] && kill -0 "$PILOT_PID" 2>/dev/null; then
-        kill -9 "$PILOT_PID" 2>/dev/null || true
-    fi
-    if [ -n "$PLANT_PID" ] && kill -0 "$PLANT_PID" 2>/dev/null; then
-        kill -TERM "$PLANT_PID" 2>/dev/null || true
-        sleep 0.2
-        kill -9 "$PLANT_PID" 2>/dev/null || true
-    fi
-    rm -f "$SOCK_PATH"
+    stop_pid_gracefully "$PILOT_PID"
+    stop_pid_gracefully "$PLANT_PID"
+    rm -f "$PILOT_PID_FILE" "$PLANT_PID_FILE" "$SOCK_PATH"
 }
 trap cleanup EXIT INT TERM
 
 if [ "$FBB_ACTIVE" = "1" ]; then
     echo "[SpaceGuidance] F-BB Lab environment active (Stage $STAGE_ID: RTL Plant-in-the-Loop)."
-    pkill -9 -f "space_physics_plant" 2>/dev/null || true
-    pkill -9 -f "pilot.py" 2>/dev/null || true
+    stop_pid_file "$PILOT_PID_FILE"
+    stop_pid_file "$PLANT_PID_FILE"
+    pkill -TERM -x "space_physics_plant" 2>/dev/null || true
+    sleep 0.1
+    pkill -9 -x "space_physics_plant" 2>/dev/null || true
     rm -f "$SOCK_PATH" /tmp/fbb_scenario_telemetry.json /tmp/space_guidance_telemetry.json
     sleep 0.1
 
@@ -59,6 +87,7 @@ if [ "$FBB_ACTIVE" = "1" ]; then
     echo "[SpaceGuidance] Launching external space_physics_plant (Stage $STAGE_ID)..."
     ( unset LD_PRELOAD; exec "$PLUGIN_ROOT/bin/space_physics_plant" --stage "$STAGE_ID" --socket "$SOCK_PATH" "$@" ) &
     PLANT_PID=$!
+    echo "$PLANT_PID" > "$PLANT_PID_FILE"
 
     for _ in $(seq 1 60); do
         if [ -S "$SOCK_PATH" ]; then
@@ -78,6 +107,7 @@ if [ "$FBB_ACTIVE" = "1" ]; then
     echo "[SpaceGuidance] Launching Stage $STAGE_ID Autopilot ($PILOT_SCRIPT) via /dev/uio0..."
     python3 "$PILOT_SCRIPT" "$@" &
     PILOT_PID=$!
+    echo "$PILOT_PID" > "$PILOT_PID_FILE"
     wait $PILOT_PID
     EXIT_CODE=$?
     echo "[SpaceGuidance] Autopilot finished (rc=$EXIT_CODE). Stopping external plant."

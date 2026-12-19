@@ -2958,15 +2958,15 @@ export default function SpaceOrbitViewer3D() {
           hudCtx.fillStyle = '#fbbf24';
           hudCtx.fillText('TRAIN: 1200kg (CARGO: 1100kg)', pClimber.sx, pClimber.sy - 34);
 
-          // Throttle / Drive readout (Scaled for 600N high-torque drive)
+          // Throttle / Drive readout (Scaled for 1440N high-torque drive)
           const fx = (tlm.thrust_x !== undefined) ? tlm.thrust_x : 0.0;
           let driveTag = 'COAST 0N';
           let driveCol = '#94a3b8';
           if (fx > 0.005) {
-            driveTag = `DRIVE +${(fx * 100).toFixed(0)}% (+${Math.round(fx * 600)}N) [ACCEL]`;
+            driveTag = `DRIVE +${(fx * 100).toFixed(0)}% (+${Math.round(fx * 1440)}N) [ACCEL]`;
             driveCol = '#38bdf8';
           } else if (fx < -0.005) {
-            driveTag = `BRAKE ${(fx * 100).toFixed(0)}% (${Math.round(fx * 600)}N) [REVERSE]`;
+            driveTag = `BRAKE ${(fx * 100).toFixed(0)}% (${Math.round(fx * 1440)}N) [REVERSE]`;
             driveCol = '#f97316';
           }
           hudCtx.shadowBlur = 8;
@@ -3320,8 +3320,8 @@ export default function SpaceOrbitViewer3D() {
               color: (telemetry.thrust_x || 0) > 0.005 ? '#38bdf8' : (telemetry.thrust_x || 0) < -0.005 ? '#f97316' : '#94a3b8',
               fontWeight: 'bold'
             }
-          }, (telemetry.thrust_x || 0) > 0.005 ? `DRIVE: +${((telemetry.thrust_x || 0) * 100).toFixed(0)}% (+${Math.round((telemetry.thrust_x || 0) * 600)}N)` :
-             (telemetry.thrust_x || 0) < -0.005 ? `BRAKE: ${((telemetry.thrust_x || 0) * 100).toFixed(0)}% (${Math.round((telemetry.thrust_x || 0) * 600)}N)` : 'COAST: 0N'),
+          }, (telemetry.thrust_x || 0) > 0.005 ? `DRIVE: +${((telemetry.thrust_x || 0) * 100).toFixed(0)}% (+${Math.round((telemetry.thrust_x || 0) * 1440)}N)` :
+             (telemetry.thrust_x || 0) < -0.005 ? `BRAKE: ${((telemetry.thrust_x || 0) * 100).toFixed(0)}% (${Math.round((telemetry.thrust_x || 0) * 1440)}N)` : 'COAST: 0N'),
           React.createElement('span', {
             style: {
               color: telemetry.cable_snapped ? '#ef4444' : (telemetry.cable_tension || 10000) >= 14000 ? '#ef4444' : (telemetry.cable_tension || 10000) >= 12500 ? '#f59e0b' : '#10b981',

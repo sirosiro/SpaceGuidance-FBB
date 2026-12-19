@@ -88,9 +88,13 @@ def run_pilot():
             time.sleep(0.002)
             nav = hw.read_nav()
 
+        prev_ctrl_ts_us = nav.timestamp_us
+
         while True:
             # HW_TIMESTAMP に同期して 50Hz で制御ステップを実行 (STEP_COMMIT 対応)
             nav = hw.wait_sim_us(STEP_US, kick_wdt=True)
+            ctrl_dt = (nav.timestamp_us - prev_ctrl_ts_us) * 1e-6 if nav.timestamp_us > prev_ctrl_ts_us else dt
+            prev_ctrl_ts_us = nav.timestamp_us
 
             pos_x = nav.pos_x
             pos_y = nav.pos_y
@@ -202,7 +206,7 @@ def run_pilot():
 
             raw_thrust_x = max(-0.25, min(0.35, 0.35 * (target_vx - v_fwd)))
 
-            step_dt = nav.dt_s if (0.005 <= nav.dt_s <= 0.1) else dt
+            step_dt = ctrl_dt if (0.005 <= ctrl_dt <= 0.1) else dt
             thrust_x = apply_slew_rate(raw_thrust_x, prev_thrust_x, MAX_SLEW_RATE, step_dt)
             lat_thrust = apply_slew_rate(raw_lat_thrust, prev_lat_thrust, MAX_SLEW_RATE, step_dt)
             vert_thrust = apply_slew_rate(raw_vert_thrust, prev_vert_thrust, MAX_SLEW_RATE, step_dt)

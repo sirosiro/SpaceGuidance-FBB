@@ -177,4 +177,22 @@ mod tests {
         assert_eq!(s_next.nav_glitch_detected, 0);
         assert!((s_next.fuel_pct - 99.4).abs() < 1e-4);
     }
+
+    #[test]
+    fn test_navigator_stage3_packed_sensor_edge_no_false_glitch() {
+        let mut nav = Navigator::new();
+        let packed_edge = ((2u32 << 24) | (3u32 << 20) | (1u32 << 16) | 3000u32) as i32;
+        let raw = SgRawRegs {
+            hw_cap_info: 0x5347_0203, // stage 3
+            sr_status: regs::SR_ENABLED,
+            hw_timestamp_us: 10_000,
+            sensor_edge: packed_edge,
+            tank_fuel_q16: f64_to_q16(100.0),
+            ..Default::default()
+        };
+        let s = nav.update(&raw);
+        assert_eq!(s.stage_profile, 3);
+        assert_eq!(s.nav_glitch_detected, 0, "Stage 3 packed SENSOR_EDGE falsely tripped glitch flag!");
+        assert_eq!(s.sensor_edge_raw, packed_edge);
+    }
 }

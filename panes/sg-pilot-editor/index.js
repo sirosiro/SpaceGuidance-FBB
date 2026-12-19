@@ -14,7 +14,7 @@ const aiSessionStore = {
   aiIncludeTrace: false,
   aiTraceWindow: 'full_30', // 'time_travel' | 'last_30' | 'full_30'
   aiTracePreset: 'control', // 'control' | 'energy' | 'fdir' | 'tracer' | 'custom'
-  aiTraceSelectedSignals: ['POS_X', 'XT_ERR', 'ANGLE', 'ROLL', 'THRUST_CMD_X', 'THRUST_CMD_Y', 'TORQUE_CMD', 'WHEEL_TORQUE_X', 'WHEEL_TORQUE_CMD'],
+  aiTraceSelectedSignals: ['RANGE_X', 'RANGE_Y', 'STAR_YAW', 'STAR_ROLL', 'THRUST_CMD_X', 'THRUST_CMD_Y', 'TORQUE_CMD', 'WHEEL_TORQUE_X', 'WHEEL_TORQUE_CMD'],
   aiPromptDraft: '',
   latestTelemetry: null,
   // Persistent references & active-session flags for Browser Web AI companion windows
@@ -872,7 +872,7 @@ function formatTelemetrySummary(tlm) {
   const fdirLabel = fdirNames[tlm.fdir_mode] || `Mode ${tlm.fdir_mode ?? 0}`;
   const flags = [];
   if (tlm.carrier_lost) flags.push('CARRIER_LOST');
-  if (tlm.sensor_raw === 0xFFFFFFFF) flags.push('SENSOR_SATURATED');
+  if ((tlm.stage_id ?? 1) === 1 && tlm.sensor_raw === 0xFFFFFFFF) flags.push('SENSOR_SATURATED');
   lines.push(`- **FDIR / Events**: ${fdirLabel}${flags.length ? ` [${flags.join(', ')}]` : ''}${tlm.last_event ? ` | Last Event: ${tlm.last_event}` : ''}`);
   return lines.join('\n');
 }
@@ -881,63 +881,64 @@ function formatTelemetrySummary(tlm) {
 // Semantic Hardware Trace Decoder & Role Dictionary (Q16.16 / IEEE-754 f64 / Flags)
 // =============================================================================
 const TRACE_SIGNAL_CATALOG = {
-  // Control & Actuation (Q16.16 signed fixed-point)
+  // Control & Actuation (ADR #004: 40+1 register map, Q16.16 signed fixed-point)
   THRUST_CMD_X:     { group: 'Control',      unit: '-1..1',   offset: '0x10', enc: 'q16', digits: 3, role: 'Forward main thrust command (hw.write_commands(thrust_x=...))' },
   THRUST_CMD_Y:     { group: 'Control',      unit: '-1..1',   offset: '0x14', enc: 'q16', digits: 3, role: 'Lateral RCS thrust command (hw.write_commands(thrust_y=...))' },
-  THRUST_CMD_Z:     { group: 'Control',      unit: '-1..1',   offset: '0x18', enc: 'q16', digits: 3, role: 'Z/Bitmask thrust command (hw.write_commands(thrust_z=...))' },
+  THRUST_CMD_Z:     { group: 'Control',      unit: '-1..1',   offset: '0x18', enc: 'q16', digits: 3, role: 'Vertical Z-axis thrust command (hw.write_commands(thrust_z=...))' },
   TORQUE_CMD:       { group: 'Control',      unit: 'N*m',     offset: '0x1C', enc: 'q16', digits: 3, role: 'Yaw RCS torque command (hw.write_commands(torque=...))' },
+  SAFETY_LIMIT:     { group: 'Control',      unit: 'ratio',   offset: '0x20', enc: 'q16', digits: 3, role: 'Hardware safety clamp limit for thruster commands' },
   WHEEL_TORQUE_CMD: { group: 'Control',      unit: 'N*m',     offset: '0x2C', enc: 'q16', digits: 3, role: 'Yaw Reaction Wheel torque (hw.write_commands(wheel_torque=...))' },
-  TORQUE_X_CMD:     { group: 'Control',      unit: 'N*m',     offset: '0x90', enc: 'q16', digits: 3, role: 'Roll RCS torque command (hw.write_commands(torque_x=...))' },
-  TORQUE_Y_CMD:     { group: 'Control',      unit: 'N*m',     offset: '0x94', enc: 'q16', digits: 3, role: 'Pitch RCS torque command (hw.write_commands(torque_y=...))' },
-  WHEEL_TORQUE_X:   { group: 'Control',      unit: 'N*m',     offset: '0x98', enc: 'q16', digits: 3, role: 'Roll Reaction Wheel torque (hw.write_commands(wheel_torque_x=...))' },
-  WHEEL_TORQUE_Y:   { group: 'Control',      unit: 'N*m',     offset: '0x9C', enc: 'q16', digits: 3, role: 'Pitch Reaction Wheel torque (hw.write_commands(wheel_torque_y=...))' },
-  THRUST_VERT_CMD:  { group: 'Control',      unit: '-1..1',   offset: '0xA0', enc: 'q16', digits: 3, role: 'Vertical Z-axis thrust command (hw.write_commands(thrust_vertical=...))' },
-  // Kinematics & Dynamics (IEEE-754 64-bit double split across _L/_H)
-  POS_X:            { group: 'Kinematics',   unit: 'm',       offset: '0x30/34', enc: 'f64', tlmKey: 'pos_x', digits: 2, role: 'Longitudinal X position along course (tlm["pos_x"])' },
-  POS_Y:            { group: 'Kinematics',   unit: 'm',       offset: '0x38/3C', enc: 'f64', tlmKey: 'pos_y', digits: 2, role: 'Lateral Y position (tlm["pos_y"])' },
-  POS_Z:            { group: 'Kinematics',   unit: 'm',       offset: '0xB0/B4', enc: 'f64', tlmKey: 'pos_z', digits: 2, role: 'Vertical Z position (tlm["pos_z"])' },
-  VEL_X:            { group: 'Kinematics',   unit: 'm/s',     offset: '0x40/44', enc: 'f64', tlmKey: 'vel_x', digits: 2, role: 'Forward X velocity (tlm["vel_x"])' },
-  VEL_Y:            { group: 'Kinematics',   unit: 'm/s',     offset: '0x48/4C', enc: 'f64', tlmKey: 'vel_y', digits: 2, role: 'Lateral Y velocity (tlm["vel_y"])' },
-  VEL_Z:            { group: 'Kinematics',   unit: 'm/s',     offset: '0xB8/BC', enc: 'f64', tlmKey: 'vel_z', digits: 2, role: 'Vertical Z velocity (tlm["vel_z"])' },
-  XT_ERR:           { group: 'Kinematics',   unit: 'm',       offset: '0x68/6C', enc: 'f64', tlmKey: 'cross_track_err', digits: 3, role: 'Cross-track trajectory error from centerline (tlm["cross_track_err"])' },
-  ANGLE:            { group: 'Attitude',     unit: 'rad',     offset: '0x50/54', enc: 'f64', tlmKey: 'angle', digits: 3, role: 'Yaw heading angle (tlm["angle"])' },
-  OMEGA:            { group: 'Attitude',     unit: 'rad/s',   offset: '0x58/5C', enc: 'f64', tlmKey: 'omega', digits: 3, role: 'Yaw angular rate (tlm["omega"])' },
-  ROLL:             { group: 'Attitude',     unit: 'rad',     offset: '0xC0/C4', enc: 'f64', tlmKey: 'roll', digits: 3, role: 'Roll bank angle (tlm["roll"])' },
-  PITCH:            { group: 'Attitude',     unit: 'rad',     offset: '0xC8/CC', enc: 'f64', tlmKey: 'pitch', digits: 3, role: 'Pitch angle (tlm["pitch"])' },
-  YAW:              { group: 'Attitude',     unit: 'rad',     offset: '0xD0/D4', enc: 'f64', tlmKey: 'yaw', digits: 3, role: '3D Yaw angle (tlm["yaw"])' },
-  OMEGA_X:          { group: 'Attitude',     unit: 'rad/s',   offset: '0xD8/DC', enc: 'f64', tlmKey: 'omega_x', digits: 3, role: 'Roll angular rate (tlm["omega_x"])' },
-  OMEGA_Y:          { group: 'Attitude',     unit: 'rad/s',   offset: '0xE0/E4', enc: 'f64', tlmKey: 'omega_y', digits: 3, role: 'Pitch angular rate (tlm["omega_y"])' },
-  OMEGA_Z:          { group: 'Attitude',     unit: 'rad/s',   offset: '0xE8/EC', enc: 'f64', tlmKey: 'omega_z', digits: 3, role: 'Yaw angular rate (tlm["omega_z"])' },
-  // Energy & Reaction Wheels
-  FUEL:             { group: 'Energy/RW',    unit: '%',       offset: '0x60/64', enc: 'f64', tlmKey: 'fuel', digits: 1, role: 'Remaining RCS propellant percentage (tlm["fuel"])' },
-  WHEEL_RPM:        { group: 'Energy/RW',    unit: 'RPM',     offset: '0x70/74', enc: 'f64', tlmKey: 'wheel_rpm', digits: 0, role: 'Yaw Reaction Wheel RPM; desat threshold ~5200 RPM (tlm["wheel_rpm"])' },
-  WHEEL_RPM_X:      { group: 'Energy/RW',    unit: 'RPM',     offset: '0xF0/F4', enc: 'f64', tlmKey: 'wheel_rpm_x', digits: 0, role: 'Roll Reaction Wheel RPM (tlm["wheel_rpm_x"])' },
-  WHEEL_RPM_Y:      { group: 'Energy/RW',    unit: 'RPM',     offset: '0xF8/FC', enc: 'f64', tlmKey: 'wheel_rpm_y', digits: 0, role: 'Pitch Reaction Wheel RPM (tlm["wheel_rpm_y"])' },
-  WHEEL_RPM_Z:      { group: 'Energy/RW',    unit: 'RPM',     offset: '0x100/104', enc: 'f64', tlmKey: 'wheel_rpm_z', digits: 0, role: 'Z Reaction Wheel RPM (tlm["wheel_rpm_z"])' },
-  CABLE_TENSION:    { group: 'Energy/RW',    unit: 'N',       offset: '0x108/10C', enc: 'f64', tlmKey: 'cable_tension', digits: 1, role: 'Tether climber cable tension (tlm["cable_tension"])' },
-  CABLE_VIB:        { group: 'Energy/RW',    unit: 'm',       offset: '0x110/114', enc: 'f64', tlmKey: 'cable_vibration', digits: 3, role: 'Tether lateral vibration amplitude (tlm["cable_vibration"])' },
-  // Sensors, FDIR & Referee
-  SENSOR_EDGE:      { group: 'Sensors/FDIR', unit: 'm',       offset: '0x0C', enc: 'q16', digits: 3, role: 'Line-sensor lateral edge offset (tlm["sensor_edge"]/65536.0)' },
-  SENSOR_RAW:       { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x08', enc: 'hex', role: 'Raw line-sensor bitmask (0=lost, 0xFFFFFFFF=saturated)' },
-  SR_STATUS:        { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x04', enc: 'hex', role: 'Hardware status flags (Bit 3 = CARRIER_LOST)' },
-  FDIR_MODE:        { group: 'Sensors/FDIR', unit: 'enum',    offset: '0x78', enc: 'u32', role: 'FDIR mode (0=Nominal, 1=LOS/Recovery, 2=Safe)' },
-  OFFICIAL_SCORE:   { group: 'Sensors/FDIR', unit: 'pts',     offset: '0x80', enc: 'i32', role: 'Official referee cumulative score (tlm["score"])' },
-  PASSED_GATES:     { group: 'Sensors/FDIR', unit: 'cnt',     offset: '0x84', enc: 'u32', role: 'Number of passed checkpoints/gates (tlm["passed_checkpoints"])' },
-  THRUST_HEALTH:    { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x174', enc: 'hex', role: '12-ch RCS thruster health bitmask (1=healthy, 0=damaged)' }
+  TORQUE_CMD_X:     { group: 'Control',      unit: 'N*m',     offset: '0x30', enc: 'q16', digits: 3, role: 'Roll RCS torque command (hw.write_commands(torque_x=...))' },
+  TORQUE_CMD_Y:     { group: 'Control',      unit: 'N*m',     offset: '0x34', enc: 'q16', digits: 3, role: 'Pitch RCS torque command (hw.write_commands(torque_y=...))' },
+  WHEEL_TORQUE_X:   { group: 'Control',      unit: 'N*m',     offset: '0x38', enc: 'q16', digits: 3, role: 'Roll Reaction Wheel torque (hw.write_commands(wheel_torque_x=...))' },
+  WHEEL_TORQUE_Y:   { group: 'Control',      unit: 'N*m',     offset: '0x3C', enc: 'q16', digits: 3, role: 'Pitch Reaction Wheel torque (hw.write_commands(wheel_torque_y=...))' },
+  RCS_PULSE_MASK:   { group: 'Control',      unit: 'hex',     offset: '0x40', enc: 'hex', role: '12-ch RCS thruster pulse mask (lower 12 bits)' },
+  ACTUATOR_MODE:    { group: 'Control',      unit: 'enum',    offset: '0x44', enc: 'u32', role: 'FDIR / Actuator mode (0=Nominal, 1=LOS/Recovery, 2=Safe)' },
+  // Kinematics & Attitude (ADR #004: Q16.16 signed fixed-point)
+  IMU_GYRO_X:       { group: 'Attitude',     unit: 'rad/s',   offset: '0x50', enc: 'q16', digits: 3, role: 'Roll angular rate (Q16.16)' },
+  IMU_GYRO_Y:       { group: 'Attitude',     unit: 'rad/s',   offset: '0x54', enc: 'q16', digits: 3, role: 'Pitch angular rate (Q16.16)' },
+  IMU_GYRO_Z:       { group: 'Attitude',     unit: 'rad/s',   offset: '0x58', enc: 'q16', digits: 3, role: 'Yaw angular rate (Q16.16)' },
+  IMU_ACCEL_X:      { group: 'Kinematics',   unit: 'm/s^2',   offset: '0x5C', enc: 'q16', digits: 3, role: 'Linear acceleration X (Q16.16)' },
+  IMU_ACCEL_Y:      { group: 'Kinematics',   unit: 'm/s^2',   offset: '0x60', enc: 'q16', digits: 3, role: 'Linear acceleration Y (Q16.16)' },
+  IMU_ACCEL_Z:      { group: 'Kinematics',   unit: 'm/s^2',   offset: '0x64', enc: 'q16', digits: 3, role: 'Linear acceleration Z (Q16.16)' },
+  STAR_ROLL:        { group: 'Attitude',     unit: 'rad',     offset: '0x68', enc: 'q16', digits: 3, role: 'Star tracker Roll angle (Q16.16)' },
+  STAR_PITCH:       { group: 'Attitude',     unit: 'rad',     offset: '0x6C', enc: 'q16', digits: 3, role: 'Star tracker Pitch angle (Q16.16)' },
+  STAR_YAW:         { group: 'Attitude',     unit: 'rad',     offset: '0x70', enc: 'q16', digits: 3, role: 'Star tracker Yaw angle (Q16.16)' },
+  RANGE_X:          { group: 'Kinematics',   unit: 'm',       offset: '0x74', enc: 'q16', digits: 2, role: 'Longitudinal X position along course (Q16.16)' },
+  RANGE_Y:          { group: 'Kinematics',   unit: 'm',       offset: '0x78', enc: 'q16', digits: 2, role: 'Lateral Y position (Q16.16)' },
+  RANGE_Z:          { group: 'Kinematics',   unit: 'm',       offset: '0x7C', enc: 'q16', digits: 2, role: 'Vertical Z position (Q16.16)' },
+  // Energy, Reaction Wheels & Stage Sensors (ADR #004: Q16.16 / packed)
+  RW_TACH_X:        { group: 'Energy/RW',    unit: 'RPM',     offset: '0x80', enc: 'q16', digits: 0, role: 'Roll Reaction Wheel tachometer RPM (Q16.16)' },
+  RW_TACH_Y:        { group: 'Energy/RW',    unit: 'RPM',     offset: '0x84', enc: 'q16', digits: 0, role: 'Pitch Reaction Wheel tachometer RPM (Q16.16)' },
+  RW_TACH_Z:        { group: 'Energy/RW',    unit: 'RPM',     offset: '0x88', enc: 'q16', digits: 0, role: 'Yaw Reaction Wheel tachometer RPM (Q16.16)' },
+  TANK_FUEL_Q16:    { group: 'Energy/RW',    unit: '%',       offset: '0x8C', enc: 'q16', digits: 1, role: 'Remaining RCS propellant percentage (UQ16.16)' },
+  LOAD_CELL_Q16:    { group: 'Energy/RW',    unit: 'N',       offset: '0x90', enc: 'q16', digits: 1, role: 'Stage 2 cable tension / Stage 3 rail load (Q16.16)' },
+  AUX_SENSOR_0:     { group: 'Energy/RW',    unit: 'q16',     offset: '0x94', enc: 'q16', digits: 3, role: 'Stage-specific aux sensor 0 (e.g. cable vibration / rel angle)' },
+  AUX_SENSOR_1:     { group: 'Energy/RW',    unit: 'q16',     offset: '0x98', enc: 'q16', digits: 3, role: 'Stage-specific aux sensor 1 (e.g. SNR / rel spin rate)' },
+  HW_CAP_INFO:      { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x9C', enc: 'hex', role: 'Hardware capability & active stage profile ID (0x5347020x)' },
+  // Status, FDIR & Lockstep Sync
+  CR_CTRL:          { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x00', enc: 'hex', role: 'Control register (ENABLE, ESTOP, FAULT_CLEAR, WDG_EN, MISSION_ENGAGE)' },
+  SR_STATUS:        { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x04', enc: 'hex', role: 'Hardware status flags (Bit 0=ENABLED, Bit 1=ESTOP, Bit 2=SEU_ALERT, Bit 3=WDG_TIMEOUT, Bit 4=SENSOR_SATURATED)' },
+  SENSOR_RAW:       { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x08', enc: 'hex', role: 'Raw sensor ADC / stage-packed word (Stage 1: 8x4-bit optical array)' },
+  SENSOR_EDGE:      { group: 'Sensors/FDIR', unit: 'm',       offset: '0x0C', enc: 'q16', digits: 3, role: 'Stage 1 centroid / Stage 4 Y offset (Q16.16); Stage 2/3 packed integer' },
+  CHAOS_FAULT_INJ:  { group: 'Sensors/FDIR', unit: 'hex',     offset: '0x28', enc: 'hex', role: 'Hardware SEU chaos fault injection trigger register' },
+  HW_TIMESTAMP_LO:  { group: 'Sensors/FDIR', unit: 'us',      offset: '0x48', enc: 'u32', role: 'Hardware monotonic timestamp lower 32 bits (microseconds)' },
+  HW_TIMESTAMP_HI:  { group: 'Sensors/FDIR', unit: 'us',      offset: '0x4C', enc: 'u32', role: 'Hardware monotonic timestamp upper 32 bits (microseconds)' },
+  STEP_COMMIT:      { group: 'Sensors/FDIR', unit: 'strobe',  offset: '0xA0', enc: 'u32', role: 'Virtual lockstep simulation sync strobe (write-only)' }
 };
 
 const TRACE_PRESETS = {
   control: {
     label: '🎯 Control Loop',
-    signals: ['POS_X', 'XT_ERR', 'ANGLE', 'ROLL', 'THRUST_CMD_X', 'THRUST_CMD_Y', 'TORQUE_CMD', 'WHEEL_TORQUE_X', 'WHEEL_TORQUE_CMD']
+    signals: ['RANGE_X', 'RANGE_Y', 'STAR_YAW', 'STAR_ROLL', 'THRUST_CMD_X', 'THRUST_CMD_Y', 'TORQUE_CMD', 'WHEEL_TORQUE_X', 'WHEEL_TORQUE_CMD']
   },
   energy: {
     label: '⚡ Energy & Wheels',
-    signals: ['POS_X', 'FUEL', 'WHEEL_RPM', 'WHEEL_RPM_X', 'TORQUE_CMD', 'WHEEL_TORQUE_CMD', 'WHEEL_TORQUE_X']
+    signals: ['RANGE_X', 'TANK_FUEL_Q16', 'RW_TACH_Z', 'RW_TACH_X', 'TORQUE_CMD', 'WHEEL_TORQUE_CMD', 'WHEEL_TORQUE_X']
   },
   fdir: {
     label: '🛡 FDIR & Sensors',
-    signals: ['POS_X', 'SR_STATUS', 'FDIR_MODE', 'SENSOR_RAW', 'SENSOR_EDGE', 'XT_ERR', 'THRUST_HEALTH']
+    signals: ['RANGE_X', 'SR_STATUS', 'ACTUATOR_MODE', 'SENSOR_RAW', 'SENSOR_EDGE', 'LOAD_CELL_Q16', 'RCS_PULSE_MASK']
   }
 };
 

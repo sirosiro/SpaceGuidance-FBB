@@ -275,6 +275,20 @@ int main(int argc, char** argv) {
     assert((axi_read(top, 0x04) & 0x04) == 0 && "SEU false alarm on staggered write!");
     std::cout << "  ✓ Staggered AXI4-Lite AW/W Independent Latching Verified!" << std::endl;
 
+    std::cout << "[TEST] 9. SENSOR_SATURATED Scoping (Stage 1 only vs use_ext_sensor_edge_i)" << std::endl;
+    top->ext_sensor_saturated_i = 0;
+    top->raw_sensor_adc_i = 0xFFFFFFFF;
+    top->use_ext_sensor_edge_i = 0;
+    for (int i = 0; i < 4; ++i) tick(top);
+    assert((axi_read(top, 0x04) & 0x10) != 0 && "SENSOR_SATURATED bit not set for Stage 1 saturated ADC!");
+    top->use_ext_sensor_edge_i = 1;
+    for (int i = 0; i < 4; ++i) tick(top);
+    assert((axi_read(top, 0x04) & 0x10) == 0 && "SENSOR_SATURATED bit leaked when use_ext_sensor_edge_i=1!");
+    top->use_ext_sensor_edge_i = 0;
+    top->raw_sensor_adc_i = 0;
+    for (int i = 0; i < 4; ++i) tick(top);
+    std::cout << "  ✓ SENSOR_SATURATED Scoped to Stage 1 Verified!" << std::endl;
+
     delete top;
     std::cout << "==========================================================" << std::endl;
     std::cout << "✨ ALL RTL TESTS (COMPLETE 5-AXIS SAFETY INTERLOCK & CUTOFF) PASSED" << std::endl;

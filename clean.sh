@@ -12,8 +12,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 echo "[SpaceGuidance] Stopping background processes..."
-pkill -f "space_physics_plant" 2>/dev/null || true
-pkill -f "pilot.py" 2>/dev/null || true
+for pid_file in /tmp/sg_fbb_pilot.pid /tmp/sg_fbb_plant.pid; do
+    if [ -f "$pid_file" ]; then
+        pid=$(cat "$pid_file" 2>/dev/null || true)
+        if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -ne "$$" ] && [ "$pid" -ne "$PPID" ]; then
+            kill -TERM "$pid" 2>/dev/null || true
+            sleep 0.1
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+        rm -f "$pid_file"
+    fi
+done
+pkill -TERM -x "space_physics_plant" 2>/dev/null || true
 
 echo "[SpaceGuidance] Cleaning build artifacts and binaries..."
 # Build directory

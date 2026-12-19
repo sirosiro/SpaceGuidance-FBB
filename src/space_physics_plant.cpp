@@ -453,8 +453,8 @@ int main(int argc, char** argv) {
             // Compute raw optical ADC & stage-specific hardware edge/DSP words
             uint32_t raw_adc = physics.compute_sensor_adc();
             if (stage_id == 5) {
-                // Strictly hide thruster_health_mask from /dev/uio0
-                raw_adc &= ~0xFFu;
+                // Strictly hide thruster_health_mask [7:0] and is_detumbled oracle [31:24] from /dev/uio0 (ADR #004)
+                raw_adc &= 0x00FFFF00u;
             }
 
             uint32_t ext_edge = 0;
