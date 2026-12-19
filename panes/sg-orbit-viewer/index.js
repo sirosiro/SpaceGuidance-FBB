@@ -1533,7 +1533,7 @@ export default function SpaceOrbitViewer3D() {
     climberGeo.setAttribute('position', new THREE.Float32BufferAttribute(climberPts, 3));
     climberGroup.add(new THREE.LineSegments(climberGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 })));
 
-    // Heavy Towed Orbital Cargo Container (400kg Payload Module)
+    // Heavy Towed Orbital Cargo Container (1100kg Payload Module)
     const cargoPts = [];
     // 1. Dual Heavy Hydraulic Tow Coupling Arms & Dampers
     for (const sy of [-0.40, 0.40]) {
@@ -1546,9 +1546,9 @@ export default function SpaceOrbitViewer3D() {
     // Central axial tether conduit / cable sleeve passing through coupling
     cargoPts.push(-0.85, 0, 0, -1.50, 0, 0);
 
-    // 2. Heavy Octagonal Freight Container Hull (Length: X = -1.50 to -3.30, Radius 0.80m)
-    const podR = 0.80;
-    const podXStations = [-1.50, -2.40, -3.30];
+    // 2. Heavy Octagonal Freight Container Hull (Length: X = -1.50 to -4.30, Radius 1.05m)
+    const podR = 1.05;
+    const podXStations = [-1.50, -2.43, -3.37, -4.30];
     for (const px of podXStations) {
       for (let i = 0; i < 8; i++) {
         const a1 = (i * Math.PI * 2) / 8;
@@ -1560,17 +1560,18 @@ export default function SpaceOrbitViewer3D() {
     // 8 Longitudinal Structural Keel Beams
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI * 2) / 8;
-      cargoPts.push(-1.50, podR * Math.sin(a), podR * Math.cos(a), -3.30, podR * Math.sin(a), podR * Math.cos(a));
+      cargoPts.push(-1.50, podR * Math.sin(a), podR * Math.cos(a), -4.30, podR * Math.sin(a), podR * Math.cos(a));
     }
     // Diagonal Cross-Bracing on freight facets
     for (let i = 0; i < 8; i += 2) {
       const a1 = (i * Math.PI * 2) / 8;
       const a2 = ((i + 1) * Math.PI * 2) / 8;
-      cargoPts.push(-1.50, podR * Math.sin(a1), podR * Math.cos(a1), -2.40, podR * Math.sin(a2), podR * Math.cos(a2));
-      cargoPts.push(-2.40, podR * Math.sin(a1), podR * Math.cos(a1), -3.30, podR * Math.sin(a2), podR * Math.cos(a2));
+      cargoPts.push(-1.50, podR * Math.sin(a1), podR * Math.cos(a1), -2.43, podR * Math.sin(a2), podR * Math.cos(a2));
+      cargoPts.push(-2.43, podR * Math.sin(a1), podR * Math.cos(a1), -3.37, podR * Math.sin(a2), podR * Math.cos(a2));
+      cargoPts.push(-3.37, podR * Math.sin(a1), podR * Math.cos(a1), -4.30, podR * Math.sin(a2), podR * Math.cos(a2));
     }
     // Central Cable Passage Sleeve & Pinch Rollers inside Container
-    for (const px of [-1.50, -3.30]) {
+    for (const px of [-1.50, -4.30]) {
       for (let i = 0; i < 6; i++) {
         const a1 = (i * Math.PI * 2) / 6;
         const a2 = ((i + 1) * Math.PI * 2) / 6;
@@ -1578,15 +1579,15 @@ export default function SpaceOrbitViewer3D() {
         cargoPts.push(px, 0.22 * Math.sin(a2), 0.22 * Math.cos(a2));
       }
     }
-    cargoPts.push(-1.50, 0, 0.22, -3.30, 0, 0.22);
-    cargoPts.push(-1.50, 0, -0.22, -3.30, 0, -0.22);
+    cargoPts.push(-1.50, 0, 0.22, -4.30, 0, 0.22);
+    cargoPts.push(-1.50, 0, -0.22, -4.30, 0, -0.22);
 
     // Translucent Heavy Octagonal Cargo Container Hull
     const cargoMeshTris = [];
     const cargoOctAngles = [];
     for (let i = 0; i < 8; i++) cargoOctAngles.push((i * Math.PI * 2) / 8);
-    const cx1 = -1.52, cx2 = -3.28;
-    const cr = 0.78;
+    const cx1 = -1.52, cx2 = -4.28;
+    const cr = 1.02;
 
     for (let i = 0; i < 8; i++) {
       const a1 = cargoOctAngles[i];
@@ -1935,26 +1936,7 @@ export default function SpaceOrbitViewer3D() {
 
       const tlm = telemetryRef.current || telemetry;
 
-      // Reset or initialize positions
-      if (!sm.initialized && (tlm.pos_x !== 0.0 || tlm.vel_x !== 0.0)) {
-        sm.x = tlm.pos_x || 0.0;
-        sm.y = tlm.pos_y || 0.0;
-        sm.z = tlm.pos_z || 0.0;
-        sm.yaw = tlm.yaw !== undefined ? tlm.yaw : (tlm.angle || 0.0);
-        sm.pitch = tlm.pitch || 0.0;
-        sm.roll = tlm.roll || 0.0;
-        sm.bank = -(tlm.omega || 0) * 1.1;
-        sm.initialized = true;
-      } else if (Math.abs((tlm.pos_x || 0.0) - sm.x) > 10.0 || Math.abs((tlm.pos_y || 0.0) - sm.y) > 10.0) {
-        sm.x = tlm.pos_x || 0.0;
-        sm.y = tlm.pos_y || 0.0;
-        sm.z = tlm.pos_z || 0.0;
-        sm.yaw = tlm.yaw !== undefined ? tlm.yaw : (tlm.angle || 0.0);
-        sm.pitch = tlm.pitch || 0.0;
-        sm.roll = tlm.roll || 0.0;
-      }
-
-      // Stage ID Detection
+      // Stage ID Detection (must run before stage2Snapped check)
       let stageId = tlm.stage_id;
       if (!stageId) {
         try {
@@ -1968,6 +1950,28 @@ export default function SpaceOrbitViewer3D() {
         } catch (e) {
           stageId = 1;
         }
+      }
+
+      const stage2Snapped = (stageId === 2) && !!(tlm.cable_snapped || (tlm.cable_tension !== undefined && tlm.cable_tension >= 15000.0));
+      const snapJumpReset = !stage2Snapped && (Math.abs((tlm.pos_x || 0.0) - sm.x) > 10.0 || Math.abs((tlm.pos_y || 0.0) - sm.y) > 10.0);
+
+      // Reset or initialize positions
+      if (!sm.initialized && (tlm.pos_x !== 0.0 || tlm.vel_x !== 0.0)) {
+        sm.x = tlm.pos_x || 0.0;
+        sm.y = tlm.pos_y || 0.0;
+        sm.z = tlm.pos_z || 0.0;
+        sm.yaw = tlm.yaw !== undefined ? tlm.yaw : (tlm.angle || 0.0);
+        sm.pitch = tlm.pitch || 0.0;
+        sm.roll = tlm.roll || 0.0;
+        sm.bank = -(tlm.omega || 0) * 1.1;
+        sm.initialized = true;
+      } else if (snapJumpReset) {
+        sm.x = tlm.pos_x || 0.0;
+        sm.y = tlm.pos_y || 0.0;
+        sm.z = tlm.pos_z || 0.0;
+        sm.yaw = tlm.yaw !== undefined ? tlm.yaw : (tlm.angle || 0.0);
+        sm.pitch = tlm.pitch || 0.0;
+        sm.roll = tlm.roll || 0.0;
       }
 
       // Toggle stage-specific 3D scenes
@@ -2010,44 +2014,96 @@ export default function SpaceOrbitViewer3D() {
       const wz = tlm.omega_z !== undefined ? tlm.omega_z : (tlm.omega || 0.0);
 
       // Inertial forward propagation
-      sm.x += vx * dt;
-      sm.y += vy * dt;
-      sm.z += vz * dt;
-      sm.yaw += (stageId === 5 ? wz : (tlm.omega || 0.0)) * dt;
-      if (stageId === 5 || stageId === 4 || stageId === 1) {
-        sm.pitch += wy * dt;
-        sm.roll += wx * dt;
+      let recoilShakeY = 0.0;
+      let recoilShakeZ = 0.0;
+      if (stage2Snapped) {
+        const tlmStamp = tlm.hw_timestamp_us !== undefined ? tlm.hw_timestamp_us : (tlm.elapsed_time || 0);
+        if (!sm.snapActive) {
+          sm.snapActive = true;
+          sm.snapElapsed = 0.0;
+          sm.snapLastStamp = tlmStamp;
+          sm.snapAnchorX = Math.max(0.0, Math.min(100.0, tlm.pos_x !== undefined ? tlm.pos_x : sm.x));
+          const sgn = (tlm.cable_vibration || 0.0) >= 0.0 ? 1.0 : -1.0;
+          sm.snapVx = vx;
+          sm.snapVy = Math.abs(vy) > 0.01 ? vy : sgn * 0.45;
+          sm.snapVz = Math.abs(vz) > 0.01 ? vz : -sgn * 0.22;
+          sm.snapWx = Math.abs(wx) > 0.01 ? wx : sgn * 0.65;
+          sm.snapWy = Math.abs(wy) > 0.01 ? wy : -sgn * 0.35;
+          sm.snapWz = Math.abs(wz) > 0.01 ? wz : sgn * 0.85;
+        } else {
+          sm.snapElapsed += dt;
+          if (tlmStamp !== sm.snapLastStamp) {
+            sm.snapLastStamp = tlmStamp;
+            sm.snapVx = vx;
+            sm.snapVy = vy;
+            sm.snapVz = vz;
+            sm.snapWx = wx;
+            sm.snapWy = wy;
+            sm.snapWz = wz;
+            const bPos = Math.min(1.0, 5.0 * dt);
+            sm.x += (targetX - sm.x) * bPos;
+            sm.y += (targetY - sm.y) * bPos;
+            sm.z += (targetZ - sm.z) * bPos;
+          }
+        }
+        // Always propagate momentum & 3-axis tumble even after plant stops sending telemetry
+        sm.x += sm.snapVx * dt;
+        sm.y += sm.snapVy * dt;
+        sm.z += sm.snapVz * dt;
+        sm.roll += sm.snapWx * dt;
+        sm.pitch += sm.snapWy * dt;
+        sm.yaw += sm.snapWz * dt;
+        // Clamp visual runaway at +/-80m so spacecraft stays observable in orbit view
+        const maxDriftY = 80.0;
+        if (Math.abs(sm.y) > maxDriftY) sm.y = Math.sign(sm.y) * maxDriftY;
+        if (Math.abs(sm.z) > maxDriftY) sm.z = Math.sign(sm.z) * maxDriftY;
+        const decay = Math.exp(-sm.snapElapsed * 1.4);
+        recoilShakeY = Math.sin(sm.snapElapsed * 28.0) * 0.35 * decay;
+        recoilShakeZ = Math.cos(sm.snapElapsed * 23.0) * 0.22 * decay;
+      } else {
+        if (sm.snapActive) {
+          sm.snapActive = false;
+          sm.snapElapsed = 0.0;
+        }
+        sm.x += vx * dt;
+        sm.y += vy * dt;
+        sm.z += vz * dt;
+        sm.yaw += (stageId === 5 ? wz : (tlm.omega || 0.0)) * dt;
+        if (stageId === 5 || stageId === 4 || stageId === 1) {
+          sm.pitch += wy * dt;
+          sm.roll += wx * dt;
+        }
+
+        // Spring blend towards incoming telemetry
+        const blendPos = Math.min(1.0, 5.0 * dt);
+        sm.x += (targetX - sm.x) * blendPos;
+        sm.y += (targetY - sm.y) * blendPos;
+        sm.z += (targetZ - sm.z) * blendPos;
+
+        const blendRot = Math.min(1.0, 6.0 * dt);
+        let dYaw = targetYaw - sm.yaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        sm.yaw += dYaw * blendRot;
+
+        let dPitch = targetPitch - sm.pitch;
+        while (dPitch > Math.PI) dPitch -= Math.PI * 2;
+        while (dPitch < -Math.PI) dPitch += Math.PI * 2;
+        sm.pitch += dPitch * blendRot;
+
+        let dRoll = targetRoll - sm.roll;
+        while (dRoll > Math.PI) dRoll -= Math.PI * 2;
+        while (dRoll < -Math.PI) dRoll += Math.PI * 2;
+        sm.roll += dRoll * blendRot;
+        sm.bank += (targetBank - sm.bank) * Math.min(1.0, 4.0 * dt);
       }
 
-      // Spring blend towards incoming telemetry
-      const blendPos = Math.min(1.0, 5.0 * dt);
-      sm.x += (targetX - sm.x) * blendPos;
-      sm.y += (targetY - sm.y) * blendPos;
-      sm.z += (targetZ - sm.z) * blendPos;
-
-      const blendRot = Math.min(1.0, 6.0 * dt);
-      let dYaw = targetYaw - sm.yaw;
-      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-      sm.yaw += dYaw * blendRot;
-
-      let dPitch = targetPitch - sm.pitch;
-      while (dPitch > Math.PI) dPitch -= Math.PI * 2;
-      while (dPitch < -Math.PI) dPitch += Math.PI * 2;
-      sm.pitch += dPitch * blendRot;
-
-      let dRoll = targetRoll - sm.roll;
-      while (dRoll > Math.PI) dRoll -= Math.PI * 2;
-      while (dRoll < -Math.PI) dRoll += Math.PI * 2;
-      sm.roll += dRoll * blendRot;
-      sm.bank += (targetBank - sm.bank) * Math.min(1.0, 4.0 * dt);
-
       const shipX = sm.x;
-      const shipY = sm.y;
-      const shipZ = sm.z;
+      const shipY = sm.y + recoilShakeY;
+      const shipZ = sm.z + recoilShakeZ;
       const shipYaw = sm.yaw;
       const shipPitch = sm.pitch;
-      const shipRoll = (stageId === 5 || stageId === 4 || stageId === 1) ? sm.roll : sm.bank;
+      const shipRoll = (stageId === 5 || stageId === 4 || stageId === 1 || stage2Snapped) ? sm.roll : sm.bank;
 
       // Position & Rotate Spacecraft in Three.js
       shipRoot.position.set(shipX, shipY, shipZ);
@@ -2288,7 +2344,7 @@ export default function SpaceOrbitViewer3D() {
         }
       };
 
-      if (hasFuel && stageId === 2) {
+      if (hasFuel && stageId === 2 && !stage2Snapped) {
         // Lateral cable vibration damping micro-thrusters (mounted on climber flanks X=0, Y=+-0.95)
         const vib = tlm.cable_vibration || 0.0;
         const latMag = Math.max(Math.abs(actualFy), Math.abs(vib) * 4.0);
@@ -2391,8 +2447,10 @@ export default function SpaceOrbitViewer3D() {
       if (stageId === 2) {
         const vib = tlm.cable_vibration || 0.0;
         const globalTension = (tlm.cable_tension !== undefined) ? tlm.cable_tension : 10000.0;
-        const isSnapped = !!(tlm.cable_snapped || globalTension >= 15000.0);
-        const climberX = Math.max(0.0, Math.min(100.0, tlm.pos_x !== undefined ? tlm.pos_x : sm.x));
+        const isSnapped = stage2Snapped;
+        const climberX = (isSnapped && sm.snapAnchorX !== undefined)
+          ? sm.snapAnchorX
+          : Math.max(0.0, Math.min(100.0, tlm.pos_x !== undefined ? tlm.pos_x : sm.x));
         const pos = tetherGeo.attributes.position;
         const col = tetherGeo.attributes.color;
 
@@ -2898,7 +2956,7 @@ export default function SpaceOrbitViewer3D() {
 
           // Cargo Train Header
           hudCtx.fillStyle = '#fbbf24';
-          hudCtx.fillText('TRAIN: 500kg (CARGO: 400kg)', pClimber.sx, pClimber.sy - 34);
+          hudCtx.fillText('TRAIN: 1200kg (CARGO: 1100kg)', pClimber.sx, pClimber.sy - 34);
 
           // Throttle / Drive readout (Scaled for 600N high-torque drive)
           const fx = (tlm.thrust_x !== undefined) ? tlm.thrust_x : 0.0;
@@ -3254,7 +3312,7 @@ export default function SpaceOrbitViewer3D() {
       telemetry.stage_id === 2 ? (
         React.createElement(React.Fragment, null,
           React.createElement('span', { style: { color: '#38bdf8', fontWeight: 'bold' } }, 'STAGE 2: CLIMBER'),
-          React.createElement('span', { style: { color: '#fbbf24', fontWeight: 'bold' } }, 'PAYLOAD: 400kg (TRAIN: 500kg)'),
+          React.createElement('span', { style: { color: '#fbbf24', fontWeight: 'bold' } }, 'PAYLOAD: 1100kg (TRAIN: 1200kg)'),
           React.createElement('span', null, `ALT: ${telemetry.pos_x.toFixed(1)}m / 100m`),
           React.createElement('span', null, `VEL: ${telemetry.vel_x.toFixed(2)} m/s`),
           React.createElement('span', {

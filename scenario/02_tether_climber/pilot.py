@@ -34,6 +34,8 @@ def run_pilot():
     checked_beacons = [False] * total_beacons
     current_drive_cmd = 0.0
     rupture_confirm = 0
+    ruptured = False
+    rupture_coast_ticks = 0
     dock_confirm = 0
 
     try:
@@ -56,11 +58,20 @@ def run_pilot():
             tension = nav.load_cell if nav.load_cell > 0.0 else (10000.0 + 100.0 * max(0.0, velocity) + 50000.0 * abs(vibration))
             fuel = nav.fuel_pct
 
+            if ruptured:
+                hw.write_cmd(thrust_x=0.0)
+                rupture_coast_ticks += 1
+                if rupture_coast_ticks >= 125:  # 2.5s @ 50Hz free-drift telemetry coast-down
+                    break
+                continue
+
             if tension > 15000.0:
                 rupture_confirm += 1
                 if rupture_confirm >= 3:
-                    print(f"\n🚨 [CABLE RUPTURE] Tension exceeded limit ({tension:.0f} N > 15000 N)! Mission Failed.")
-                    break
+                    ruptured = True
+                    print(f"\n🚨 [CABLE RUPTURE] Tension exceeded limit ({tension:.0f} N > 15000 N)! Mission Failed. Coasting free-drift...")
+                    hw.write_cmd(thrust_x=0.0)
+                    continue
             else:
                 rupture_confirm = 0
 

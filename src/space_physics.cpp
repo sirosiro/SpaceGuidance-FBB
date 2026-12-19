@@ -290,12 +290,20 @@ void SpacePhysicsEngine::init_stage2_tether() {
     for (double x = 0.0; x <= 100.0; x += 0.5) {
         track_.push_back({x, 0.0});
     }
-    // Heavy Freight Configuration: 100kg Climber Gondola + 400kg Towed Orbital Cargo Pod
-    mass_ = 500.0;
+    // Heavy Freight Configuration: 100kg Climber Gondola + 1100kg Towed Orbital Cargo Pod
+    mass_ = 1200.0;
     state_.pos = {0.0, 0.0};
     state_.vel = {0.0, 0.0};
+    state_.pos_z = 0.0;
+    state_.vel_z = 0.0;
     state_.angle = 0.0;
     state_.omega = 0.0;
+    state_.roll = 0.0;
+    state_.pitch = 0.0;
+    state_.yaw = 0.0;
+    state_.omega_x = 0.0;
+    state_.omega_y = 0.0;
+    state_.omega_z = 0.0;
     state_.cable_tension = 10000.0;
     state_.cable_vibration = 0.0;
     state_.is_cable_snapped = false;
@@ -384,14 +392,27 @@ void SpacePhysicsEngine::step(double thrust_forward, double thrust_lateral, doub
         // Stage 2: 1D Tether Climber Dynamics with Coupled String Resonance
         // -------------------------------------------------------------
         if (state_.is_cable_snapped) {
-            state_.vel.x -= 0.1 * dt;
+            // Zero-drag orbital inertial drift & free 3-axis tumbling after rupture
             state_.pos.x += state_.vel.x * dt;
-            if (state_.pos.x < 0.0) { state_.pos.x = 0.0; state_.vel.x = 0.0; }
+            state_.pos.y += state_.vel.y * dt;
+            state_.pos_z += state_.vel_z * dt;
+            state_.roll  += state_.omega_x * dt;
+            state_.pitch += state_.omega_y * dt;
+            state_.yaw   += state_.omega_z * dt;
+            while (state_.roll > M_PI) state_.roll -= 2.0 * M_PI;
+            while (state_.roll < -M_PI) state_.roll += 2.0 * M_PI;
+            while (state_.pitch > M_PI) state_.pitch -= 2.0 * M_PI;
+            while (state_.pitch < -M_PI) state_.pitch += 2.0 * M_PI;
+            while (state_.yaw > M_PI) state_.yaw -= 2.0 * M_PI;
+            while (state_.yaw < -M_PI) state_.yaw += 2.0 * M_PI;
+            state_.angle = state_.yaw;
+            state_.omega = state_.omega_z;
+            state_.cable_vibration = state_.pos.y;
             return;
         }
 
         double drive_force = thrust_forward;
-        double friction_and_gravity = 25.0; // Scaled for 500kg heavy cargo train (gravity & roller drag)
+        double friction_and_gravity = 60.0; // Scaled for 1200kg heavy cargo train (gravity & roller drag)
         double net_force = drive_force - friction_and_gravity;
         if (state_.pos.x <= 0.0 && net_force < 0.0) net_force = 0.0;
 
@@ -418,6 +439,14 @@ void SpacePhysicsEngine::step(double thrust_forward, double thrust_lateral, doub
         state_.cable_tension = 10000.0 + (mass_ * std::max(0.0, ax)) + (50000.0 * std::abs(state_.cable_vibration));
         if (state_.cable_tension > cable_max_tension_) {
             state_.is_cable_snapped = true;
+            double snap_sign = (state_.cable_vibration >= 0.0) ? 1.0 : -1.0;
+            // Impart elastic recoil impulse & 3-axis tumbling while preserving vel.x inertia
+            state_.vel.y += cable_vib_vel_ * 0.25 + snap_sign * 0.45;
+            state_.vel_z += -snap_sign * 0.22;
+            state_.omega_x += snap_sign * 0.65;
+            state_.omega_y += -snap_sign * 0.35;
+            state_.omega_z += snap_sign * 0.85;
+            state_.omega = state_.omega_z;
             std::cerr << "\033[1;31m[TETHER RUPTURE] Cable tension exceeded limit (" 
                       << state_.cable_tension << " N > " << cable_max_tension_ << " N)!\033[0m\n";
         }

@@ -420,7 +420,7 @@ int main(int argc, char** argv) {
                 referee.start(sim_time_s);
             }
 
-            double fx = (stage_id == 2) ? (ux * 600.0) : (ux * 50.0);
+            double fx = (stage_id == 2) ? (ux * 1440.0) : (ux * 50.0);
             double fy = (stage_id == 3) ? 0.0 : (uy * 50.0);
             double fz = uz * 50.0;
             double tau_z = (stage_id == 3) ? 0.0 : (utz * 20.0);

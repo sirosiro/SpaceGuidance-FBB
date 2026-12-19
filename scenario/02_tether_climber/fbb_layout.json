@@ -13,7 +13,7 @@
                         "activeView": "registerMonitor",
                         "id": "4"
                     },
-                    "size": 359
+                    "size": 407
                 },
                 {
                     "type": "branch",
@@ -28,7 +28,7 @@
                                 "activeView": "sg-orbit-viewer",
                                 "id": "7"
                             },
-                            "size": 580
+                            "size": 640
                         },
                         {
                             "type": "leaf",
@@ -40,10 +40,10 @@
                                 "activeView": "registerTracer",
                                 "id": "5"
                             },
-                            "size": 580
+                            "size": 639
                         }
                     ],
-                    "size": 1043
+                    "size": 1182
                 },
                 {
                     "type": "branch",
@@ -60,7 +60,7 @@
                                         "activeView": "sg-telemetry-gauge",
                                         "id": "6"
                                     },
-                                    "size": 357
+                                    "size": 404
                                 },
                                 {
                                     "type": "leaf",
@@ -71,10 +71,10 @@
                                         "activeView": "sg-chaos-fdir",
                                         "id": "8"
                                     },
-                                    "size": 359
+                                    "size": 407
                                 }
                             ],
-                            "size": 465
+                            "size": 460
                         },
                         {
                             "type": "leaf",
@@ -86,16 +86,16 @@
                                 "activeView": "chaosEngine",
                                 "id": "1"
                             },
-                            "size": 695
+                            "size": 819
                         }
                     ],
-                    "size": 716
+                    "size": 811
                 }
             ],
-            "size": 1160
+            "size": 1279
         },
-        "width": 2118,
-        "height": 1160,
+        "width": 2400,
+        "height": 1279,
         "orientation": "HORIZONTAL"
     },
     "panels": {
@@ -341,8 +341,8 @@
         "chaos": {
             "enabled": true,
             "mode": "random",
-            "seed": "2851859782896169",
-            "rate": 0.01,
+            "seed": "7902073608366385",
+            "rate": 0.67,
             "stall_min": 8,
             "stall_max": 32,
             "plant_sync_mode": "realtime",
@@ -355,6 +355,9 @@
                 "axi_stall": true,
                 "plant_bitflip": true
             }
+        },
+        "hdmi": {
+            "fps": 20
         }
     }
 }
