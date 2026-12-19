@@ -3,6 +3,7 @@ export const minApiVersion = 1;
 export default function SpaceTelemetryGauge() {
   const React = window.React || window.FBB?.React;
   const { useState, useEffect, useRef } = window.FBB?.hooks || React;
+  const dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
 
   const [data, setData] = useState({
     pos_x: 0.0,
@@ -44,12 +45,7 @@ export default function SpaceTelemetryGauge() {
     };
 
     // 1. Live WebSocket Telemetry Listener
-    let sock = window.FBB?.socket;
-    if (!sock && window.FBB?.useDashboard) {
-      try {
-        sock = window.FBB.useDashboard().socket;
-      } catch (e) {}
-    }
+    const sock = window.FBB?.socket || dashboard?.socket || null;
 
     const onLiveTelemetry = (j) => {
       // INTERLOCK: Discard incoming live packets while Time-Travel is active
@@ -130,9 +126,11 @@ export default function SpaceTelemetryGauge() {
   const rwY = Number(data.wheel_rpm_y || 0);
   const rwZ = Number(data.wheel_rpm_z !== undefined ? data.wheel_rpm_z : (data.wheel_rpm || 0));
   const maxRpmVal = Math.max(Math.abs(rwX), Math.abs(rwY), Math.abs(rwZ));
-  const isWheelSaturated = maxRpmVal >= 5000;
-  const isWarning = data.sensor_saturated || Math.abs(data.cross_track_err) > 0.4 || isWheelSaturated;
-  const isCaution = data.carrier_lost || Math.abs(data.cross_track_err) > 0.2 || (maxRpmVal >= 4000 && !isWheelSaturated);
+  const isStage3 = data.stage_id === 3;
+  const errWarn = isStage3 ? Math.abs(data.cross_track_err) >= 300.0 : Math.abs(data.cross_track_err) > 0.4;
+  const errCaution = isStage3 ? Math.abs(data.cross_track_err) >= 220.0 : Math.abs(data.cross_track_err) > 0.2;
+  const isWarning = data.sensor_saturated || errWarn || isWheelSaturated;
+  const isCaution = data.carrier_lost || errCaution || (maxRpmVal >= 4000 && !isWheelSaturated);
 
   return React.createElement('div', {
     style: {
@@ -335,9 +333,19 @@ export default function SpaceTelemetryGauge() {
         marginBottom: '14px'
       }
     },
-      React.createElement('div', { style: { fontSize: '11px', color: '#94a3b8' } }, 'OPTICAL SENSOR CENTROID'),
-      React.createElement('div', { style: { fontSize: '18px', fontWeight: 'bold', color: data.sensor_saturated ? '#ef4444' : '#38bdf8' } },
-        data.sensor_saturated ? '[SATURATED: SOLAR GLARE]' : `${data.cross_track_err.toFixed(3)} m`
+      React.createElement('div', { style: { fontSize: '11px', color: '#94a3b8' } },
+        isStage3 ? 'CLAMP RAIL LOAD' : 'OPTICAL SENSOR CENTROID'
+      ),
+      React.createElement('div', {
+        style: {
+          fontSize: '18px',
+          fontWeight: 'bold',
+          color: data.sensor_saturated ? '#ef4444' : (isStage3 && Math.abs(data.cross_track_err) >= 300.0 ? '#ef4444' : (isStage3 && Math.abs(data.cross_track_err) >= 220.0 ? '#f59e0b' : '#38bdf8'))
+        }
+      },
+        isStage3
+          ? `${data.cross_track_err.toFixed(1)} N`
+          : (data.sensor_saturated ? '[SATURATED: SOLAR GLARE]' : `${data.cross_track_err.toFixed(3)} m`)
       )
     ),
 

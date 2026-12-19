@@ -4,9 +4,11 @@ export default function ChaosFdirConsole() {
   const React = window.React || window.FBB?.React;
   const { useState, useEffect, useRef } = window.FBB?.hooks || React;
 
+  const dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
+
   const initialStage = (() => {
     try {
-      const m = window.FBB?.useDashboard ? window.FBB.useDashboard().manifest : null;
+      const m = dashboard?.manifest || null;
       const sDir = (m?.scenario_dir || '').toLowerCase();
       if (sDir.includes('05_panic') || sDir.includes('panic_control')) return 5;
       if (sDir.includes('02_tether') || sDir.includes('tether_climber')) return 2;
@@ -34,10 +36,21 @@ export default function ChaosFdirConsole() {
   const [isHistorical, setIsHistorical] = useState(false);
   const [historyIndex, setHistoryIndex] = useState(null);
   const isTimeTravelRef = useRef(false);
+  const seuCountRef = useRef(0);
+  const prevSeuRef = useRef(false);
+  const [seuEventCount, setSeuEventCount] = useState(0);
 
   useEffect(() => {
     const applyTelemetry = (j, historical = false, snapIndex = null) => {
       if (j && j.type && j.type !== 'space_guidance') return;
+      if (!historical) {
+        const curSeu = Boolean(j?.rtl_seu);
+        if (curSeu && !prevSeuRef.current) {
+          seuCountRef.current += 1;
+          setSeuEventCount(seuCountRef.current);
+        }
+        prevSeuRef.current = curSeu;
+      }
       setStatus(prev => ({ ...prev, ...j }));
       if (historical) {
         isTimeTravelRef.current = true;
@@ -53,12 +66,7 @@ export default function ChaosFdirConsole() {
     };
 
     // 1. Live WebSocket Telemetry Listener
-    let sock = window.FBB?.socket;
-    if (!sock && window.FBB?.useDashboard) {
-      try {
-        sock = window.FBB.useDashboard().socket;
-      } catch (e) {}
-    }
+    const sock = window.FBB?.socket || dashboard?.socket || null;
 
     const onLiveTelemetry = (j) => {
       // INTERLOCK: Discard incoming live packets while Time-Travel is active
@@ -254,15 +262,19 @@ export default function ChaosFdirConsole() {
         border: '1px solid #1e293b'
       }
     },
-      React.createElement('div', { style: { fontSize: '11px', color: '#94a3b8' } }, 'CROSS-TRACK ERROR VECTOR (Δd)'),
+      React.createElement('div', { style: { fontSize: '11px', color: '#94a3b8' } },
+        status.stage_id === 3 ? 'CLAMP RAIL LOAD' : 'CROSS-TRACK ERROR VECTOR (Δd)'
+      ),
       React.createElement('div', {
         style: {
           fontSize: '20px',
           fontWeight: 'bold',
-          color: Math.abs(status.cross_track_err) < 0.1 ? '#22c55e' : '#f59e0b',
+          color: status.stage_id === 3
+            ? (Math.abs(status.cross_track_err) >= 300.0 ? '#ef4444' : Math.abs(status.cross_track_err) >= 220.0 ? '#f59e0b' : '#22c55e')
+            : (Math.abs(status.cross_track_err) < 0.1 ? '#22c55e' : '#f59e0b'),
           margin: '4px 0'
         }
-      }, `${status.cross_track_err.toFixed(3)} m`),
+      }, status.stage_id === 3 ? `${status.cross_track_err.toFixed(1)} N` : `${status.cross_track_err.toFixed(3)} m`),
       React.createElement('div', {
         style: {
           width: '100%',
@@ -274,9 +286,11 @@ export default function ChaosFdirConsole() {
       },
         React.createElement('div', {
           style: {
-            width: `${Math.min(100, Math.abs(status.cross_track_err) / 0.5 * 100)}%`,
+            width: `${Math.min(100, Math.abs(status.cross_track_err) / (status.stage_id === 3 ? 300.0 : 0.5) * 100)}%`,
             height: '100%',
-            background: Math.abs(status.cross_track_err) < 0.1 ? '#22c55e' : '#ef4444'
+            background: status.stage_id === 3
+              ? (Math.abs(status.cross_track_err) >= 300.0 ? '#ef4444' : Math.abs(status.cross_track_err) >= 220.0 ? '#f59e0b' : '#22c55e')
+              : (Math.abs(status.cross_track_err) < 0.1 ? '#22c55e' : '#ef4444')
           }
         })
       )
@@ -447,12 +461,19 @@ export default function ChaosFdirConsole() {
     },
       React.createElement('div', { style: { fontWeight: 'bold', color: '#94a3b8', borderBottom: '1px solid #1e293b', paddingBottom: '4px' } }, 'HARDWARE DEFENSE TALLY'),
       React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
-        React.createElement('span', null, 'ECC DISCARDED:'),
-        React.createElement('span', { style: { color: '#38bdf8' } }, '0 pkts')
+        React.createElement('span', null, 'RTL SEU PARITY:'),
+        React.createElement('span', { style: { color: status.rtl_seu ? '#ef4444' : '#38bdf8', fontWeight: status.rtl_seu ? 'bold' : 'normal' } },
+          status.rtl_seu ? `ALERT (edges: ${seuEventCount})` : `NOMINAL (edges: ${seuEventCount})`
+        )
       ),
       React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
-        React.createElement('span', null, 'WDG INTERLOCK:'),
-        React.createElement('span', { style: { color: '#22c55e' } }, 'ACTIVE (ARMED)')
+        React.createElement('span', null, 'WDG / E-STOP:'),
+        React.createElement('span', {
+          style: {
+            color: (status.rtl_wdg || status.rtl_estop) ? '#ef4444' : (status.rtl_enabled ? '#22c55e' : '#94a3b8'),
+            fontWeight: (status.rtl_wdg || status.rtl_estop) ? 'bold' : 'normal'
+          }
+        }, status.rtl_wdg ? 'WDG TIMEOUT' : status.rtl_estop ? 'E-STOP TRIPPED' : status.rtl_enabled ? 'ACTIVE (ARMED)' : 'STANDBY')
       )
     )
   );

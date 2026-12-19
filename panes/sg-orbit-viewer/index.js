@@ -28,12 +28,9 @@ export default function SpaceOrbitViewer3D() {
   const React = window.React || window.FBB?.React;
   const { useState, useEffect, useRef } = window.FBB?.hooks || React;
 
-  let dashboard = null;
-  try {
-    dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
-  } catch {
-    dashboard = null;
-  }
+  const dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
+  const manifestRef = useRef(dashboard?.manifest || null);
+  manifestRef.current = dashboard?.manifest || null;
   const initialView = sanitizeOrbitViewState(dashboard?.pluginPaneStates?.['sg-orbit-viewer']);
 
   const containerRef = useRef(null);
@@ -1939,17 +1936,13 @@ export default function SpaceOrbitViewer3D() {
       // Stage ID Detection (must run before stage2Snapped check)
       let stageId = tlm.stage_id;
       if (!stageId) {
-        try {
-          const m = window.FBB?.useDashboard ? window.FBB.useDashboard().manifest : null;
-          const sDir = (m?.scenario_dir || '').toLowerCase();
-          if (sDir.includes('05_panic') || sDir.includes('panic_control')) stageId = 5;
-          else if (sDir.includes('02_tether') || sDir.includes('tether_climber')) stageId = 2;
-          else if (sDir.includes('03_iss') || sDir.includes('iss_truss')) stageId = 3;
-          else if (sDir.includes('04_laser') || sDir.includes('laser_docking')) stageId = 4;
-          else stageId = 1;
-        } catch (e) {
-          stageId = 1;
-        }
+        const m = manifestRef.current;
+        const sDir = (m?.scenario_dir || '').toLowerCase();
+        if (sDir.includes('05_panic') || sDir.includes('panic_control')) stageId = 5;
+        else if (sDir.includes('02_tether') || sDir.includes('tether_climber')) stageId = 2;
+        else if (sDir.includes('03_iss') || sDir.includes('iss_truss')) stageId = 3;
+        else if (sDir.includes('04_laser') || sDir.includes('laser_docking')) stageId = 4;
+        else stageId = 1;
       }
 
       const stage2Snapped = (stageId === 2) && !!(tlm.cable_snapped || (tlm.cable_tension !== undefined && tlm.cable_tension >= 15000.0));
@@ -3088,7 +3081,33 @@ export default function SpaceOrbitViewer3D() {
     return () => {
       if (resizeObserver) resizeObserver.disconnect();
       targetWin.cancelAnimationFrame(animId);
-      if (renderer) renderer.dispose();
+      scene.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (let i = 0; i < mats.length; i++) {
+            const mat = mats[i];
+            if (!mat) continue;
+            for (const k of Object.keys(mat)) {
+              const prop = mat[k];
+              if (prop && prop.isTexture && typeof prop.dispose === 'function') {
+                prop.dispose();
+              }
+            }
+            if (typeof mat.dispose === 'function') {
+              mat.dispose();
+            }
+          }
+        }
+      });
+      if (renderer) {
+        if (renderer.renderLists && typeof renderer.renderLists.dispose === 'function') {
+          renderer.renderLists.dispose();
+        }
+        renderer.dispose();
+      }
       scene.clear();
     };
   }, []);

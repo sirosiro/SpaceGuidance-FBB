@@ -1151,6 +1151,7 @@ function formatTraceContext(history, selectedIds, windowMode, timeTravelIndex, m
 export default function PilotCodeEditor() {
   const React = window.React || window.FBB?.React;
   const { useState, useEffect, useRef, useMemo } = window.FBB?.hooks || React;
+  const dashboard = window.FBB?.useDashboard ? window.FBB.useDashboard() : null;
 
   const initialPrefs = useMemo(() => loadAiPrefs(), []);
 
@@ -1448,10 +1449,7 @@ export default function PilotCodeEditor() {
   useEffect(() => {
     refreshTraceFromServer();
 
-    let sock = window.FBB?.socket;
-    if (!sock && window.FBB?.useDashboard) {
-      try { sock = window.FBB.useDashboard().socket; } catch (e) {}
-    }
+    const sock = window.FBB?.socket || dashboard?.socket || null;
     const onLive = (j) => updateTlm(j, false);
     const onTraceInit = (arr) => {
       if (Array.isArray(arr)) {
@@ -1660,10 +1658,7 @@ export default function PilotCodeEditor() {
 
   // Listen to scenario switch events via Socket.IO
   useEffect(() => {
-    let sock = window.FBB?.socket;
-    if (!sock && window.FBB?.useDashboard) {
-      try { sock = window.FBB.useDashboard().socket; } catch (e) {}
-    }
+    const sock = window.FBB?.socket || dashboard?.socket || null;
     if (sock) {
       const handleScenarioStatus = (s) => {
         if (s && s.scenario && s.scenario !== scenarioName) {
