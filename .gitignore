@@ -10,3 +10,7 @@ avionics_rs/target/
 *.log
 .vscode/
 test_bin
+
+# Language Server (clangd)
+.cache/
+compile_commands.json
