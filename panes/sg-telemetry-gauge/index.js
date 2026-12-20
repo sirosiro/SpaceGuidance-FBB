@@ -127,6 +127,7 @@ export default function SpaceTelemetryGauge() {
   const rwY = Number(data.wheel_rpm_y || 0);
   const rwZ = Number(data.wheel_rpm_z !== undefined ? data.wheel_rpm_z : (data.wheel_rpm || 0));
   const maxRpmVal = Math.max(Math.abs(rwX), Math.abs(rwY), Math.abs(rwZ));
+  const isWheelSaturated = maxRpmVal >= 5000;
   const isStage3 = data.stage_id === 3;
   const errWarn = isStage3 ? Math.abs(data.cross_track_err) >= 300.0 : Math.abs(data.cross_track_err) > 0.4;
   const errCaution = isStage3 ? Math.abs(data.cross_track_err) >= 220.0 : Math.abs(data.cross_track_err) > 0.2;
