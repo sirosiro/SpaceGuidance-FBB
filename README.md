@@ -255,7 +255,9 @@ flowchart LR
 SpaceGuidance-FBB は、F-BB（FPGA-BoardlessBench）の公式プラグイン規格（PPA / DPPA v1.0）に準拠したハイブリッド拡張パッケージです。F-BB 統合 CLI（`fbb`）を用いてワンステップで導入・検証・起動できます。
 
 ### ① プラグインのインストール (Plugin Installation)
-F-BB 環境のターミナルにて、以下の統合 CLI コマンドを実行してインストールします（自動的に F-BB ルートの `./plugins/SpaceGuidance-FBB`（実体: `~/.fbb/plugins/SpaceGuidance-FBB`）へ展開され、C++ 物理シミュレーションデーモンが自動コンパイルされます）：
+F-BB 環境のターミナルにて、以下の統合 CLI コマンドを実行してインストールします（自動的に F-BB ルートの `./plugins/SpaceGuidance-FBB`（実体: `~/.fbb/plugins/SpaceGuidance-FBB`）へ展開され、C++ 物理プラントバイナリ（`bin/space_physics_plant`）が自動コンパイルされます）：
+
+> **動作環境前提**: F-BB 本体の C-Shim（`linux/i2c-dev.h` 等）および本プラグインの実行は **Linux / Docker（Dev Container）環境**を前提としています（macOS ホスト上でのネイティブビルドには対応していません）。
 
 ```bash
 # GitHub からワンショット導入（推奨）
@@ -378,6 +380,10 @@ SpaceGuidance-FBB/
     ├── sg-chaos-fdir/               # 公式審判スコアカード＆カオス FDIR コンソール
     └── sg-pilot-editor/             # 軽量 Python スクリプトエディタ (pilot.py)
 ```
+
+> **実行環境・関連プラグイン**:
+> - 本プラグインおよび F-BB 本体の実行には **Linux / Docker（Dev Container）環境**が必要です。
+> - 関連公式プラグイン: [RetroCoreTracer-FBB](https://github.com/sirosiro/RetroCoreTracer-FBB)（Z80 CPU 実行トレース）／ [GridAligner-FBB](https://github.com/sirosiro/GridAligner-FBB)（AXI DMA / AXI4-Stream レンズ歪み補正・画像フィルタ）
 
 ---
 
